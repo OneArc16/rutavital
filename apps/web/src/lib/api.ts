@@ -19,7 +19,13 @@ export class ApiError extends Error {
 const BASE = '/api';
 const CONFLICT_RETRY_MS = 300;
 
+export interface PasosPendientes {
+  debeCambiarContrasena: boolean;
+  configurar2fa: boolean;
+}
+
 let accessToken: string | null = null;
+let pendientes: PasosPendientes = { debeCambiarContrasena: false, configurar2fa: false };
 let sedeId: string | null = null;
 let refreshing: Promise<boolean> | null = null;
 let expiredListener: (() => void) | null = null;
@@ -41,8 +47,12 @@ async function refreshOnce(): Promise<boolean> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const response = await fetch(`${BASE}/auth/refresh`, { method: 'POST', credentials: 'same-origin' });
     if (response.ok) {
-      const body = (await response.json()) as { accessToken: string };
+      const body = (await response.json()) as { accessToken: string } & Partial<PasosPendientes>;
       accessToken = body.accessToken;
+      pendientes = {
+        debeCambiarContrasena: body.debeCambiarContrasena ?? false,
+        configurar2fa: body.configurar2fa ?? false,
+      };
       return true;
     }
     // 409: another tab rotated the cookie a moment ago; the browser now holds the new one.
@@ -58,6 +68,11 @@ export const session = {
   setAccessToken(token: string | null) {
     accessToken = token;
   },
+  /** Steps the server still requires (from the last login or refresh). */
+  pendientes: () => pendientes,
+  setPendientes(p: PasosPendientes) {
+    pendientes = p;
+  },
   sede: () => sedeId,
   setSede(id: string | null) {
     sedeId = id;
@@ -65,6 +80,7 @@ export const session = {
   clear() {
     accessToken = null;
     sedeId = null;
+    pendientes = { debeCambiarContrasena: false, configurar2fa: false };
     refreshing = null;
   },
   /** One refresh at a time: concurrent callers share the same promise. */

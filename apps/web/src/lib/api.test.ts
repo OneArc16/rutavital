@@ -119,4 +119,10 @@ describe('api client (S4: token in memory, refresh cookie)', () => {
     mockFetch(() => new Response(null, { status: 204 }));
     await expect(api.post('/auth/logout')).resolves.toBeUndefined();
   });
+
+  it('remembers the pending steps reported by the refresh', async () => {
+    mockFetch(() => json(200, { accessToken: 'x', expiresIn: 900, debeCambiarContrasena: false, configurar2fa: true }));
+    await session.refresh();
+    expect(session.pendientes()).toEqual({ debeCambiarContrasena: false, configurar2fa: true });
+  });
 });

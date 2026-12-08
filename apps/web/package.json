@@ -16,13 +16,11 @@
     "@hookform/resolvers": "7.0.12",
     "@rutavital/shared": "workspace:*",
     "@tailwindcss/vite": "4.3.5",
-    "@tanstack/react-query": "5.108.7",
     "lucide-react": "1.89.0",
     "qrcode": "1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "7.93.0",
-    "react-router": "8.5.3",
     "tailwindcss": "4.3.5",
     "zod": "4.6.7"
   },
