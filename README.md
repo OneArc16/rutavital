@@ -28,6 +28,32 @@ pnpm test:e2e             # integration tests against PostgreSQL (needs db:up)
 
 Integration tests use a separate database (`TEST_DATABASE_URL`, must end in `_test`); the e2e setup creates it and applies migrations automatically.
 
+## First administrator
+
+After migrating, creating the app role and loading DIVIPOLA:
+
+```bash
+pnpm admin:bootstrap --institucion-nit 900123456-7 --institucion-nombre "IPS Ejemplo" \
+  --prestador-reps 0500100001 --sede-nombre "Sede principal" --sede-reps 050010000101 \
+  --municipio 05001 --usuario admin --email admin@ips.co --nombres Ana --apellidos Gómez
+```
+
+It prints a temporary password once; at first login the administrator must change it and enroll 2FA. The command refuses to run once an active administrador exists.
+
+## Users and roles
+
+| Endpoint | Permission | Purpose |
+| --- | --- | --- |
+| `POST /usuarios` | `usuario.crear` | Create with optional role assignments; answers a one-time temporary password |
+| `GET /usuarios`, `PATCH /usuarios/:id` | `usuario.editar` | List; edit names and email |
+| `POST /usuarios/:id/desactivar`, `/activar` | `usuario.desactivar` | Users are never deleted |
+| `POST /usuarios/:id/restablecer-contrasena` | `usuario.editar` | New temporary password, unlocks the account |
+| `POST /usuarios/:id/restablecer-2fa` | `usuario.editar` | Clears 2FA and issues a temporary password |
+| `POST /usuarios/:id/asignaciones`, `/asignaciones/retirar` | `rol.gestionar` | `{ rol, sedeId }`, only in sedes the administrator manages |
+| `GET /roles`, `PUT /roles/:codigo/permisos` | `rol.gestionar` | Role grants; `administrador` and `admisionista` never get clinical permissions |
+
+Every one of these actions closes the affected user's sessions at once, is audited, and cannot be applied by an administrator to themselves where that would lock them out. At least one active administrador always remains.
+
 ## Patients
 
 Patients belong to the institution (not to a sede); every action is audited with the active sede.
