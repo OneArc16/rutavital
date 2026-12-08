@@ -621,3 +621,30 @@ model TarifaModeradora {
   @@unique([anio, regimen, tipoAfiliado, rango, concepto])
   @@map("tarifa_moderadora")
 }
+
+enum TipoExencion {
+  decreto
+  programa
+  otro
+
+  @@map("tipo_exencion")
+}
+
+/// Exemption from cuota moderadora (plan: by decree or special program, loaded without touching tariffs).
+/// Null scope fields apply to every regime / attention type.
+model Exencion {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  tipo          TipoExencion
+  motivo        String
+  norma         String
+  vigenciaDesde DateTime      @map("vigencia_desde") @db.Date
+  vigenciaHasta DateTime      @map("vigencia_hasta") @db.Date
+  regimen       Regimen?
+  tipoAtencion  TipoAtencion? @map("tipo_atencion")
+  activo        Boolean       @default(true)
+  creadoEn      DateTime      @default(now()) @map("creado_en") @db.Timestamptz
+  actualizadoEn DateTime      @updatedAt @map("actualizado_en") @db.Timestamptz
+
+  @@index([vigenciaDesde, vigenciaHasta])
+  @@map("exencion")
+}
