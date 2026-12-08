@@ -30,7 +30,33 @@ export async function createTestApp(opts: { controllers?: Type[] } = {}): Promis
   await redis.flushdb();
   const prisma = app.get(PrismaService);
   await seedAccess(prisma);
+  await seedTestCatalogs(prisma);
   return { app, prisma, redis };
+}
+
+export const TEST_MUNICIPIO = '91001';
+export const TEST_EPS = 'EPS001';
+
+/** Minimal catalog rows the e2e tests rely on (the real ones come from official files). */
+async function seedTestCatalogs(prisma: PrismaService): Promise<void> {
+  const vigenteDesde = new Date('2026-01-01T00:00:00Z');
+  await prisma.catalogoTipoDocumento.createMany({
+    data: [
+      { codigo: 'CC', nombre: 'Cédula de ciudadanía', vigenteDesde },
+      { codigo: 'TI', nombre: 'Tarjeta de identidad', vigenteDesde },
+      { codigo: 'RC', nombre: 'Registro civil', vigenteDesde },
+    ],
+    skipDuplicates: true,
+  });
+  // Also present, identical, in test/fixtures/catalogos/divipola-*.csv.
+  await prisma.catalogoDivipola.createMany({
+    data: [{ codigo: TEST_MUNICIPIO, nombre: 'Leticia', departamentoCodigo: '91', departamentoNombre: 'Amazonas', vigenteDesde }],
+    skipDuplicates: true,
+  });
+  await prisma.catalogoEps.createMany({
+    data: [{ codigo: TEST_EPS, nombre: 'EPS de pruebas', vigenteDesde }],
+    skipDuplicates: true,
+  });
 }
 
 /** Creates a sede of the test institution. */
@@ -46,7 +72,7 @@ export async function createSede(prisma: PrismaService, opts: { activa?: boolean
       institucionId: institucion.id,
       nombre: `Sede ${tag}`,
       codigoHabilitacionReps: `TEST-${tag}`,
-      municipioDivipola: '11001',
+      municipioDivipola: TEST_MUNICIPIO,
       activa: opts.activa ?? true,
     },
   });

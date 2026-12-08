@@ -29,7 +29,7 @@ describe('catalog import (S6)', () => {
       archivo: 'divipola-v1.csv',
       vigenteDesde: v1,
     });
-    expect(first).toEqual({ creados: 3, actualizados: 0, inactivados: 0, sinCambios: 0 });
+    expect(first).toEqual({ creados: 3, actualizados: 0, inactivados: 0, sinCambios: 1 });
 
     const second = await importCatalog(ctx.prisma, audit, {
       tipo: 'divipola',
@@ -37,7 +37,7 @@ describe('catalog import (S6)', () => {
       archivo: 'divipola-v2.csv',
       vigenteDesde: v2,
     });
-    expect(second).toEqual({ creados: 1, actualizados: 1, inactivados: 1, sinCambios: 1 });
+    expect(second).toEqual({ creados: 1, actualizados: 1, inactivados: 1, sinCambios: 2 });
 
     const rows = await ctx.prisma.catalogoDivipola.findMany({ orderBy: { codigo: 'asc' } });
     expect(rows.map((r) => [r.codigo, r.nombre, r.activo])).toEqual([
@@ -45,7 +45,9 @@ describe('catalog import (S6)', () => {
       ['08001', 'Barranquilla', true],
       ['11001', 'Bogotá, D.C.', true],
       ['76001', 'Cali', false],
+      ['91001', 'Leticia', true],
     ]);
+    expect(rows.find((r) => r.codigo === '05001')).toMatchObject({ departamentoCodigo: '05', departamentoNombre: 'Antioquia' });
     const cali = rows.find((r) => r.codigo === '76001')!;
     expect(cali.vigenteHasta).toEqual(v2);
     expect(rows.find((r) => r.codigo === '08001')!.vigenteDesde).toEqual(v2);
@@ -58,7 +60,7 @@ describe('catalog import (S6)', () => {
       creados: 0,
       actualizados: 0,
       inactivados: 0,
-      sinCambios: 3,
+      sinCambios: 4,
     });
   });
 

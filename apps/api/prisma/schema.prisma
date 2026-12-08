@@ -27,8 +27,8 @@ model Sede {
   institucionId          String           @map("institucion_id") @db.Uuid
   nombre                 String
   codigoHabilitacionReps String           @unique @map("codigo_habilitacion_reps")
-  // DIVIPOLA municipality code (5 digits); FK to the catalog arrives with T6.
   municipioDivipola      String           @map("municipio_divipola") @db.Char(5)
+  municipio              CatalogoDivipola @relation(fields: [municipioDivipola], references: [codigo])
   activa                 Boolean          @default(true)
   creadoEn               DateTime         @default(now()) @map("creado_en") @db.Timestamptz
   actualizadoEn          DateTime         @updatedAt @map("actualizado_en") @db.Timestamptz
@@ -61,6 +61,7 @@ model Usuario {
   asignaciones          UsuarioRolSede[]
   sesiones              Sesion[]
   auditorias            Auditoria[]
+  pacientesCreados      Paciente[]
 
   @@map("usuario")
 }
@@ -182,6 +183,8 @@ model CatalogoTipoDocumento {
   vigenteHasta  DateTime? @map("vigente_hasta") @db.Date
   actualizadoEn DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz
 
+  pacientes Paciente[]
+
   @@index([activo])
   @@map("catalogo_tipo_documento")
 }
@@ -197,6 +200,9 @@ model CatalogoDivipola {
   actualizadoEn      DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz
   departamentoCodigo String    @map("departamento_codigo") @db.Char(2)
   departamentoNombre String    @map("departamento_nombre")
+
+  pacientes Paciente[]
+  sedes     Sede[]
 
   @@index([activo])
   @@map("catalogo_divipola")
@@ -242,6 +248,8 @@ model CatalogoEps {
   nit           String?
   regimenes     String?
 
+  pacientes Paciente[]
+
   @@index([activo])
   @@map("catalogo_eps")
 }
@@ -258,4 +266,116 @@ model CatalogoOcupacion {
 
   @@index([activo])
   @@map("catalogo_ocupacion")
+}
+
+// Patients (S7) belong to the institution, not to a sede: one clinical record per patient.
+
+enum SexoBiologico {
+  H
+  M
+  I
+
+  @@map("sexo_biologico")
+}
+
+enum IdentidadGenero {
+  masculino
+  femenino
+  transgenero
+  no_binario
+  otro
+  no_reporta
+
+  @@map("identidad_genero")
+}
+
+enum Regimen {
+  contributivo
+  subsidiado
+  especial
+  excepcion
+  no_asegurado
+
+  @@map("regimen")
+}
+
+enum Etnia {
+  indigena
+  rrom
+  raizal
+  palenquero
+  afrocolombiano
+  ninguna
+
+  @@map("etnia")
+}
+
+enum Discapacidad {
+  ninguna
+  fisica
+  auditiva
+  visual
+  sordoceguera
+  intelectual
+  psicosocial
+  multiple
+
+  @@map("discapacidad")
+}
+
+enum Zona {
+  U
+  R
+
+  @@map("zona")
+}
+
+model Paciente {
+  id                  String                @id @default(uuid(7)) @db.Uuid
+  tipoDoc             String                @map("tipo_doc")
+  numDoc              String                @map("num_doc")
+  nombres             String
+  apellidos           String
+  fechaNacimiento     DateTime              @map("fecha_nacimiento") @db.Date
+  sexoBiologico       SexoBiologico         @map("sexo_biologico")
+  identidadGenero     IdentidadGenero?      @map("identidad_genero")
+  regimen             Regimen
+  epsCodigo           String?               @map("eps_codigo")
+  etnia               Etnia
+  discapacidad        Discapacidad
+  municipioDivipola   String                @map("municipio_divipola") @db.Char(5)
+  zona                Zona
+  telefono            String?
+  email               String?               @db.Citext
+  direccion           String?
+  /// Ley 1581: when the data-processing authorization was recorded.
+  autorizacionDatosEn DateTime              @map("autorizacion_datos_en") @db.Timestamptz
+  creadoPorId         String?               @map("creado_por_id") @db.Uuid
+  creadoEn            DateTime              @default(now()) @map("creado_en") @db.Timestamptz
+  actualizadoEn       DateTime              @updatedAt @map("actualizado_en") @db.Timestamptz
+  tipoDocumento       CatalogoTipoDocumento @relation(fields: [tipoDoc], references: [codigo])
+  eps                 CatalogoEps?          @relation(fields: [epsCodigo], references: [codigo], onDelete: Restrict)
+  municipio           CatalogoDivipola      @relation(fields: [municipioDivipola], references: [codigo])
+  creadoPor           Usuario?              @relation(fields: [creadoPorId], references: [id], onDelete: Restrict)
+  acompanantes        Acompanante[]
+
+  @@unique([tipoDoc, numDoc])
+  @@index([apellidos, nombres])
+  @@map("paciente")
+}
+
+/// Companion (mandatory for minors). Never deleted: deactivated when it no longer applies.
+model Acompanante {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  pacienteId String   @map("paciente_id") @db.Uuid
+  nombre     String
+  parentesco String
+  documento  String?
+  telefono   String
+  activo     Boolean  @default(true)
+  creadoEn   DateTime @default(now()) @map("creado_en") @db.Timestamptz
+  paciente   Paciente @relation(fields: [pacienteId], references: [id])
+
+  @@index([pacienteId, activo])
+  @@map("acompanante")
 }
