@@ -1,0 +1,12 @@
+node_modules/
+dist/
+build/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.codegraph/
+# Prisma client is generated (pnpm db:generate)
+apps/api/src/generated/
