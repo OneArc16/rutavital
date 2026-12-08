@@ -6,7 +6,7 @@ Electronic health record (HCE) for Colombia's RPMS route (Res. 3280 de 2018). Pr
 
 - `apps/api` — NestJS + Prisma 7 (PostgreSQL)
 - `apps/web` — React + Vite + TypeScript
-- PostgreSQL 17 and Redis 7.4 run in Docker (`docker-compose.yml`)
+- PostgreSQL 17, Redis 7.4 and S3-compatible object storage (SeaweedFS) run in Docker (`docker-compose.yml`)
 
 ## Getting started
 
@@ -16,7 +16,7 @@ Requires Node 24, pnpm 10 and Docker.
 cp .env.example .env      # then change POSTGRES_PASSWORD and DATABASE_URL
 pnpm install
 pnpm db:generate          # generates the Prisma client
-pnpm db:up                # starts PostgreSQL (127.0.0.1:5433) and Redis (127.0.0.1:6379)
+pnpm db:up                # starts PostgreSQL (127.0.0.1:5433), Redis (127.0.0.1:6379) and object storage (127.0.0.1:8333)
 pnpm db:migrate           # applies migrations (run db:generate again after schema changes)
 pnpm db:app-role          # creates/updates the least-privilege role the API connects with
 pnpm db:seed              # default roles and permissions (idempotent)
@@ -69,6 +69,11 @@ Admissions are per sede (Row Level Security on `sede_id`; all queries go through
 | `POST /admisiones/:id/no-asistio` | `admision.gestionar` | Patient did not arrive |
 | `GET /agenda?fecha=&profesionalId=` | `agenda.leer` | Day of the sede (default today), grouped by professional, every state, arrival order |
 | `GET /bandeja` | `hc.escribir` | The signed-in professional's patients for today (activada, en_atencion), in arrival order |
+| `POST /admisiones/:id/soportes` | `admision.gestionar` | Multipart `archivo` (PDF, JPG or PNG, max 10 MB, checked by content) + `tipo` (autorizacion, orden, carne, otro); while registrada or activada |
+| `GET /admisiones/:id/soportes` | `admision.gestionar` or `hc.leer` | List with SHA-256 |
+| `GET /admisiones/:id/soportes/:soporteId/archivo` | `admision.gestionar` or `hc.leer` | Download; refused (409) if the stored file no longer matches its SHA-256 |
+
+Supports live in object storage (bucket `S3_BUCKET`), never in the database; rows are per sede (RLS) and immutable for the API. The plan named MinIO, whose images are no longer published; any S3-compatible server works.
 
 ## Patients
 

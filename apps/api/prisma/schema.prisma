@@ -442,34 +442,64 @@ enum CursoVida {
 /// Every attention starts here (plan). Per-sede: Row Level Security on sede_id.
 /// One-direction state changes are enforced by a database trigger.
 model Admision {
-  id                 String         @id @default(uuid(7)) @db.Uuid
-  pacienteId         String         @map("paciente_id") @db.Uuid
-  sedeId             String         @map("sede_id") @db.Uuid
-  estado             EstadoAdmision @default(registrada)
-  tipoAtencion       TipoAtencion?  @map("tipo_atencion")
-  profesionalId      String?        @map("profesional_id") @db.Uuid
-  fechaAtencion      DateTime?      @map("fecha_atencion") @db.Date
+  id                 String            @id @default(uuid(7)) @db.Uuid
+  pacienteId         String            @map("paciente_id") @db.Uuid
+  sedeId             String            @map("sede_id") @db.Uuid
+  estado             EstadoAdmision    @default(registrada)
+  tipoAtencion       TipoAtencion?     @map("tipo_atencion")
+  profesionalId      String?           @map("profesional_id") @db.Uuid
+  fechaAtencion      DateTime?         @map("fecha_atencion") @db.Date
   /// Computed from the birth date and the attention date, never chosen by hand.
-  cursoVida          CursoVida?     @map("curso_vida")
+  cursoVida          CursoVida?        @map("curso_vida")
   /// Snapshot on activation day (S4): later EPS changes do not alter old attentions.
-  epsCodigo          String?        @map("eps_codigo")
+  epsCodigo          String?           @map("eps_codigo")
   regimen            Regimen?
-  numeroAutorizacion String?        @map("numero_autorizacion")
-  motivoAnulacion    String?        @map("motivo_anulacion")
-  registradaPorId    String         @map("registrada_por_id") @db.Uuid
-  registradaEn       DateTime       @default(now()) @map("registrada_en") @db.Timestamptz
-  activadaPorId      String?        @map("activada_por_id") @db.Uuid
-  activadaEn         DateTime?      @map("activada_en") @db.Timestamptz
-  anuladaPorId       String?        @map("anulada_por_id") @db.Uuid
-  anuladaEn          DateTime?      @map("anulada_en") @db.Timestamptz
-  inasistenciaEn     DateTime?      @map("inasistencia_en") @db.Timestamptz
-  actualizadoEn      DateTime       @updatedAt @map("actualizado_en") @db.Timestamptz
-  paciente           Paciente       @relation(fields: [pacienteId], references: [id], onDelete: Restrict)
-  sede               Sede           @relation(fields: [sedeId], references: [id], onDelete: Restrict)
-  profesional        Profesional?   @relation(fields: [profesionalId], references: [id], onDelete: Restrict)
+  numeroAutorizacion String?           @map("numero_autorizacion")
+  motivoAnulacion    String?           @map("motivo_anulacion")
+  registradaPorId    String            @map("registrada_por_id") @db.Uuid
+  registradaEn       DateTime          @default(now()) @map("registrada_en") @db.Timestamptz
+  activadaPorId      String?           @map("activada_por_id") @db.Uuid
+  activadaEn         DateTime?         @map("activada_en") @db.Timestamptz
+  anuladaPorId       String?           @map("anulada_por_id") @db.Uuid
+  anuladaEn          DateTime?         @map("anulada_en") @db.Timestamptz
+  inasistenciaEn     DateTime?         @map("inasistencia_en") @db.Timestamptz
+  actualizadoEn      DateTime          @updatedAt @map("actualizado_en") @db.Timestamptz
+  paciente           Paciente          @relation(fields: [pacienteId], references: [id], onDelete: Restrict)
+  sede               Sede              @relation(fields: [sedeId], references: [id], onDelete: Restrict)
+  profesional        Profesional?      @relation(fields: [profesionalId], references: [id], onDelete: Restrict)
+  soportes           SoporteAdmision[]
 
   @@index([sedeId, fechaAtencion, estado])
   @@index([profesionalId, fechaAtencion])
   @@index([pacienteId])
   @@map("admision")
+}
+
+enum TipoSoporte {
+  autorizacion
+  orden
+  carne
+  otro
+
+  @@map("tipo_soporte")
+}
+
+/// File delivered at admission (PDF/image). Bytes live in object storage; this row keeps
+/// their SHA-256 so every download is verified. Immutable for the API; per-sede RLS.
+model SoporteAdmision {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  admisionId     String      @map("admision_id") @db.Uuid
+  sedeId         String      @map("sede_id") @db.Uuid
+  tipo           TipoSoporte
+  nombreOriginal String      @map("nombre_original")
+  contentType    String      @map("content_type")
+  tamanoBytes    Int         @map("tamano_bytes")
+  hashSha256     String      @map("hash_sha256") @db.Char(64)
+  claveObjeto    String      @unique @map("clave_objeto")
+  subidoPorId    String      @map("subido_por_id") @db.Uuid
+  subidoEn       DateTime    @default(now()) @map("subido_en") @db.Timestamptz
+  admision       Admision    @relation(fields: [admisionId], references: [id], onDelete: Restrict)
+
+  @@index([admisionId])
+  @@map("soporte_admision")
 }
