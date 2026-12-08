@@ -5,9 +5,10 @@
     "target": "es2023",
     "lib": ["ES2023", "DOM"],
     "module": "esnext",
-    "types": ["vite/client"],
+    "types": ["vite/client", "vitest/globals", "@testing-library/jest-dom"],
     "allowArbitraryExtensions": true,
     "skipLibCheck": true,
+    "paths": { "@rutavital/shared": ["../../packages/shared/src/index.ts"] },
 
     /* Bundler mode */
     "moduleResolution": "bundler",
