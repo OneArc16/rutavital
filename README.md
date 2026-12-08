@@ -22,7 +22,12 @@ pnpm db:seed              # default roles and permissions (idempotent)
 pnpm dev:api              # http://localhost:3000/health
 pnpm dev:web              # http://localhost:5173
 pnpm test                 # runs every workspace's tests
+pnpm test:e2e             # integration tests against PostgreSQL (needs db:up)
 ```
+
+Integration tests use a separate database (`TEST_DATABASE_URL`, must end in `_test`); the e2e setup creates it and applies migrations automatically.
+
+The `auditoria` table is append-only: a database trigger rejects `UPDATE`, `DELETE` and `TRUNCATE` for every role.
 
 Shared compiler rules (`strict`, etc.) live in `tsconfig.base.json`; each app's tsconfig extends it.
 

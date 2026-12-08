@@ -21,7 +21,7 @@ Assumption (not from the plan): domain tables and columns use the plan's Spanish
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
 | T1 | S1, S2, S8 | inline | done | see Log L4 |
-| T2 | S3 | inline | pending | |
+| T2 | S3 | inline | done | see Log L5 |
 | T3 | S4 | inline | pending | |
 | T4 | S5 | inline | pending | |
 | T5 | S1, S2 | inline | pending | |
@@ -44,4 +44,5 @@ Assumption (not from the plan): domain tables and columns use the plan's Spanish
 - L2 (2026-12-07): scaffold committed in `a7b7bde` (monorepo, PostgreSQL 17 in Docker on 5433, Prisma 7.10.1).
 - L3 (2026-12-07): user: "por ahora una sola institucion", then corrected: "una institucion con varias sedes". S1 written from the correction.
 - L4 (2026-12-07): T1 done. Migration `fase1_acceso` (institucion, sede, usuario, rol, permiso, rol_permiso, usuario_rol_sede, sesion; creates citext/pgcrypto itself). Default grants in `apps/api/src/access/role-permissions.ts`, seeded idempotently. RED observed (module missing) then GREEN 10/10; seed run twice: 19 permisos, 5 roles, no `hc.leer` for administrador/admisionista. Gotcha: Prisma 7 `migrate dev` does not regenerate the client; run `pnpm db:generate`. Dev DB reset with user consent.
-- Next: T2 (append-only auditoría).
+- L5 (2026-12-07): user: "dale, sigue con T2". T2 done. Migration `fase1_auditoria`: `auditoria` table + enum `accion_auditoria` (ver, crear, editar, firmar, imprimir, anular, acceso_excepcional, login_exitoso, login_fallido, bloqueo, logout, revocacion); triggers reject UPDATE/DELETE/TRUNCATE for every role; FK to usuario ON DELETE RESTRICT. `AuditService.record()` (global module) masks secrets in antes/despues/detalle via `redactSecrets`. New e2e setup: separate `rutavital_test` DB (name must end in `_test`), created and migrated automatically. RED then GREEN: unit 14/14, e2e 7/7. Pending for T5: the app DB role also gets no UPDATE/DELETE grant on auditoria; recording "ver" (reads) happens when clinical endpoints exist.
+- Next: T3 (login, sessions, lockout; Redis in docker-compose).

@@ -55,6 +55,7 @@ model Usuario {
   actualizadoEn         DateTime         @updatedAt @map("actualizado_en") @db.Timestamptz
   asignaciones          UsuarioRolSede[]
   sesiones              Sesion[]
+  auditorias            Auditoria[]
 
   @@map("usuario")
 }
@@ -119,4 +120,43 @@ model Sesion {
 
   @@index([usuarioId, revocada])
   @@map("sesion")
+}
+
+enum AccionAuditoria {
+  ver
+  crear
+  editar
+  firmar
+  imprimir
+  anular
+  acceso_excepcional
+  login_exitoso
+  login_fallido
+  bloqueo
+  logout
+  revocacion
+
+  @@map("accion_auditoria")
+}
+
+/// Append-only audit trail: a database trigger rejects UPDATE, DELETE and TRUNCATE.
+model Auditoria {
+  id        String          @id @default(uuid(7)) @db.Uuid
+  usuarioId String?         @map("usuario_id") @db.Uuid
+  sedeId    String?         @map("sede_id") @db.Uuid
+  accion    AccionAuditoria
+  entidad   String
+  entidadId String?         @map("entidad_id")
+  antes     Json?
+  despues   Json?
+  detalle   Json?
+  ip        String?
+  userAgent String?         @map("user_agent")
+  fecha     DateTime        @default(now()) @db.Timestamptz
+  usuario   Usuario?        @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([entidad, entidadId])
+  @@index([usuarioId, fecha])
+  @@index([fecha])
+  @@map("auditoria")
 }
