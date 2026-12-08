@@ -3,7 +3,7 @@ import argon2 from 'argon2';
 import { randomBytes } from 'node:crypto';
 import { AccessService } from '../access/access.service.js';
 import { AuditService } from '../audit/audit.service.js';
-import type { RequestMeta } from '../auth/session.service.js';
+import { SessionService, type RequestMeta } from '../auth/session.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -21,6 +21,7 @@ export const MENSAJES_USUARIO = {
   duplicado: 'El usuario o el correo ya existe.',
   noEncontrado: 'Usuario no encontrado.',
   sedeNoAdministrada: 'No puede asignar roles en una sede que no administra.',
+  propio: 'No puede aplicar esta acción a su propio usuario.',
   rolDesconocido: (rol: string) => `Rol desconocido: ${rol}.`,
 } as const;
 
@@ -67,7 +68,74 @@ export class UsuariosService {
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
     private readonly audit: AuditService,
+    private readonly sessions: SessionService,
   ) {}
+
+  /** Deactivation is how users leave: never deleted, so what they signed stays traceable. */
+  async desactivar(id: string, actor: Actor) {
+    this.noPropio(id, actor);
+    await this.obtener(id);
+    await this.prisma.usuario.update({ where: { id }, data: { activo: false } });
+    await this.registrar('editar', id, actor, { antes: { activo: true }, despues: { activo: false } });
+    await this.sessions.revokeAll(id, 'usuario_desactivado', actor.usuarioId, actor);
+    return vistaUsuario(await this.obtener(id));
+  }
+
+  async activar(id: string, actor: Actor) {
+    await this.obtener(id);
+    await this.prisma.usuario.update({ where: { id }, data: { activo: true } });
+    await this.registrar('editar', id, actor, { antes: { activo: false }, despues: { activo: true } });
+    return vistaUsuario(await this.obtener(id));
+  }
+
+  /** New temporary password (forced change), unlocks the account and closes every session. */
+  async restablecerContrasena(id: string, actor: Actor) {
+    this.noPropio(id, actor);
+    await this.obtener(id);
+    const temporal = contrasenaTemporal();
+    await this.prisma.usuario.update({
+      where: { id },
+      data: {
+        passwordHash: await argon2.hash(temporal, { type: argon2.argon2id }),
+        debeCambiarContrasena: true,
+        intentosFallidos: 0,
+        bloqueadoHasta: null,
+      },
+    });
+    await this.registrar('editar', id, actor, { detalle: { cambio: 'contrasena_restablecida' } });
+    await this.sessions.revokeAll(id, 'contrasena_restablecida', actor.usuarioId, actor);
+    return { contrasenaTemporal: temporal };
+  }
+
+  /**
+   * Clears the second factor and also issues a temporary password: whoever
+   * enrolls the new authenticator must first prove they received it, so a
+   * leaked old password is not enough to take over the account.
+   */
+  async restablecer2fa(id: string, actor: Actor) {
+    this.noPropio(id, actor);
+    await this.obtener(id);
+    const temporal = contrasenaTemporal();
+    await this.prisma.usuario.update({
+      where: { id },
+      data: {
+        totpActivo: false,
+        totpSecretCifrado: null,
+        totpUltimoPaso: null,
+        passwordHash: await argon2.hash(temporal, { type: argon2.argon2id }),
+        debeCambiarContrasena: true,
+        intentosFallidos: 0,
+        bloqueadoHasta: null,
+      },
+    });
+    await this.registrar('editar', id, actor, { detalle: { cambio: '2fa_restablecido' } });
+    await this.sessions.revokeAll(id, 'reinicio_2fa', actor.usuarioId, actor);
+    return { contrasenaTemporal: temporal };
+  }
+
+  private noPropio(id: string, actor: Actor) {
+    if (id === actor.usuarioId) throw new BadRequestException(MENSAJES_USUARIO.propio);
+  }
 
   async crear(
     dto: { usuario: string; email: string; nombres: string; apellidos: string; asignaciones: Asignacion[] },

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { RequirePermissions } from '../access/permissions.guard.js';
@@ -57,5 +57,35 @@ export class UsuariosController {
     @Req() req: Request,
   ) {
     return this.usuarios.actualizar(id, dto, actorDe(auth, req));
+  }
+
+  @RequirePermissions('usuario.desactivar')
+  @Post(':id/desactivar')
+  @HttpCode(200)
+  desactivar(@Param('id', ParseUUIDPipe) id: string, @CurrentAuth() auth: AuthContext, @Req() req: Request) {
+    return this.usuarios.desactivar(id, actorDe(auth, req));
+  }
+
+  @RequirePermissions('usuario.desactivar')
+  @Post(':id/activar')
+  @HttpCode(200)
+  activar(@Param('id', ParseUUIDPipe) id: string, @CurrentAuth() auth: AuthContext, @Req() req: Request) {
+    return this.usuarios.activar(id, actorDe(auth, req));
+  }
+
+  /** Answers the new temporary password once. */
+  @RequirePermissions('usuario.editar')
+  @Post(':id/restablecer-contrasena')
+  @HttpCode(200)
+  restablecerContrasena(@Param('id', ParseUUIDPipe) id: string, @CurrentAuth() auth: AuthContext, @Req() req: Request) {
+    return this.usuarios.restablecerContrasena(id, actorDe(auth, req));
+  }
+
+  /** Answers the new temporary password once. */
+  @RequirePermissions('usuario.editar')
+  @Post(':id/restablecer-2fa')
+  @HttpCode(200)
+  restablecer2fa(@Param('id', ParseUUIDPipe) id: string, @CurrentAuth() auth: AuthContext, @Req() req: Request) {
+    return this.usuarios.restablecer2fa(id, actorDe(auth, req));
   }
 }
