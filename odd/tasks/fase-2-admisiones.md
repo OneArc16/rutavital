@@ -1,0 +1,49 @@
+# Fase 2 · Admisiones
+
+Objective: register and activate attentions per sede (plan "1. Admisiones", "Módulos funcionales", "EPS, contratos y cápita", "Liquidación, cuota moderadora y facturación").
+Branch: `feat/fase-2-admisiones` · Delivery: ask-on-risk, small commits (each must fit a native review) · Tests: Vitest unit + e2e (`pnpm test`, `pnpm test:e2e`).
+
+## Specs
+
+- **S1 · Admission with states.** "Cada atención nace en admisiones como una admisión con estados; el profesional solo ve las admisiones activadas y asignadas a él." States: registrada, activada, en_atencion, cerrada, anulada, no_asistio. "La admisión avanza en una sola dirección; anular o marcar inasistencia solo es posible antes de que el profesional abra la atención." Diagram: Registrada →(admisiones activa) Activada →(profesional abre) En atención →(profesional firma) Cerrada y firmada; Registrada →(con motivo) Anulada; Activada →(el paciente no llega) No asistió.
+- **S2 · Activation.** "el admisionista elige el tipo de atención (consulta externa o ruta PyM); en PyM el sistema calcula curso de vida y ventana de valoración; muestra qué atención le corresponde (medicina o enfermería) y si ya se hizo en esa ventana. El admisionista asigna profesional, sede y fecha." `tipo_atencion`: consulta_externa, ruta_pym, materno_perinatal. Golden rule: "el curso de vida no se elige a mano, se calcula con la fecha de nacimiento y la fecha de la atención."
+- **S3 · Life courses.** Primera infancia 0–5 años, infancia 6–11, adolescencia 12–17, juventud 18–28, adultez 29–59, vejez 60 o más; "Los rangos van hasta los 11 meses y 29 días del último año."
+- **S4 · Snapshot.** "la admisión guarda la EPS, el régimen y el contrato de ese día. Si el paciente cambia de EPS después, la atención vieja conserva sus datos (clave para RIPS)."
+- **S5 · Per-sede isolation.** Admissions are operational records: `sede_id` + Row Level Security (Fase 1 S1).
+- **S6 · Professionals.** `profesional`: usuario_id, registro_rethus, profesion, especialidad, firma_digital — "Requisito para que el usuario pueda firmar atenciones". "Médico, enfermería, odontología."
+- **S7 · Daily agenda.** "Agenda del día: lista por profesional con estado de cada paciente." Professional tray: "pacientes activados para él, en orden de llegada."
+- **S8 · Windows (ruta_ventana).** `ruta_ventana`: curso_vida, edad_min_meses, edad_max_meses, profesion, intervencion; "si la norma cambia una ventana, se cambia un registro y no el código". Data must be validated against the anexo técnico (Fase 0) before loading.
+- **S9 · Supports, fees, import.** Attachments (PDF/imagen) in object storage with SHA-256; cuota moderadora and recaudo "entra con admisiones, en la fase 2"; bulk patient import (Excel/CSV, preview, lote, revert).
+
+Decisions (L2): nursing attends in the system; the system will bill with RIPS JSON (Res. 948 de 2026); no new HC resolution has been issued (Res. 1995/1999 and 839/2017 apply).
+Assumption (not explicit in the plan): "anular" is allowed from registrada and activada (the text allows it "antes de que el profesional abra la atención"; the diagram only draws it from Registrada).
+
+## Tasks
+
+| ID | Specs | Route | Status | Commit |
+| --- | --- | --- | --- | --- |
+| T1 | S6 | inline | done | see Log L3 |
+| T2 | S1, S3, S5 | inline | pending | |
+| T3 | S1, S2, S4 | inline | pending | |
+| T4 | S7 | inline | pending | |
+| T5 | S8, S2 | inline | pending | |
+| T6 | S9 | inline | pending | |
+| T7 | S9, S4 | inline | pending | |
+| T8 | S9 | inline | pending | |
+| T9 | S1, S2, S7 | inline | pending | |
+
+- T1: `profesional` table and API (ReTHUS, profession: medicina, enfermeria, odontologia; specialty), scoped like user administration.
+- T2: `admision` table with RLS (first per-sede table), shared state machine and life-course calculation.
+- T3: admission API: register, activate (type, professional of the sede, date, computed life course, EPS/régimen snapshot), cancel with reason, no-show; audited; atomic transitions.
+- T4: daily agenda per professional and professional tray.
+- T5: `ruta_ventana` + window calculation and "ya se hizo en esa ventana" (code with fixtures; real data after clinical validation).
+- T6: attachments in MinIO with SHA-256.
+- T7: contracts, cuota moderadora (UVB, tariffs, exemptions), recaudo and cierre de caja; contract/CUCON in the snapshot.
+- T8: bulk patient import.
+- T9: web screens for admissions.
+
+## Log
+
+- L1 (2026-12-08): "dale, arranca la Fase 2 por la admisión, respondiendo tus preguntas 1. Enfermeria tambien atiende 2. El sistema va a facturar con su json segun la norma 3. No ha salido la nueva resolucion"
+- L2 (2026-12-08): decisions recorded above. Start with T1–T3.
+- L3 (2026-12-08): T1 done. Migration `fase2_profesional` (enum profesion medicina/enfermeria/odontologia; one record per user; unique ReTHUS). `PUT /usuarios/:id/profesional` (usuario.editar, same sede scope as account actions; 409 on a duplicate ReTHUS; audited crear/editar). `GET /profesionales` (admision.gestionar): active professionals with an active user holding a role with `hc.escribir` in the active sede. RED then GREEN 6/6; full e2e green.

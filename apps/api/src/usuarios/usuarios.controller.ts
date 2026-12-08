@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { RequirePermissions } from '../access/permissions.guard.js';
@@ -7,6 +7,13 @@ import { UsuariosService, type Actor } from './usuarios.service.js';
 
 const asignacionSchema = z.object({ rol: z.string().trim().min(1).max(50), sedeId: z.uuid() });
 const asignacionesSchema = z.array(asignacionSchema).max(50);
+
+const profesionalSchema = z.object({
+  registroRethus: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{3,30}$/),
+  profesion: z.enum(['medicina', 'enfermeria', 'odontologia']),
+  especialidad: z.string().trim().min(1).max(100).optional(),
+  activo: z.boolean().optional(),
+});
 
 const crearSchema = z.object({
   usuario: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,50}$/),
@@ -109,5 +116,16 @@ export class UsuariosController {
     @Req() req: Request,
   ) {
     return this.usuarios.retirarAsignacion(id, dto, actorDe(auth, req));
+  }
+
+  @RequirePermissions('usuario.editar')
+  @Put(':id/profesional')
+  registrarProfesional(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body({ schema: profesionalSchema }) dto: z.infer<typeof profesionalSchema>,
+    @CurrentAuth() auth: AuthContext,
+    @Req() req: Request,
+  ) {
+    return this.usuarios.registrarProfesional(id, dto, actorDe(auth, req));
   }
 }

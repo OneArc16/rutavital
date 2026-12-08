@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { AccessService } from '../access/access.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { SessionService, type RequestMeta } from '../auth/session.service.js';
-import { Prisma } from '../generated/prisma/client.js';
+import { Prisma, type Profesion } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 export interface Asignacion {
@@ -26,6 +26,7 @@ export const MENSAJES_USUARIO = {
   asignacionNoExiste: 'El usuario no tiene ese rol en esa sede.',
   ultimoAdministrador: 'Debe quedar al menos un administrador activo.',
   fueraDeAlcance: 'No puede administrar usuarios de una sede que no administra.',
+  rethusDuplicado: 'Ese registro ReTHUS ya pertenece a otro profesional.',
   rolDesconocido: (rol: string) => `Rol desconocido: ${rol}.`,
 } as const;
 
@@ -144,6 +145,45 @@ export class UsuariosService {
     await this.registrar('editar', id, actor, { detalle: { cambio: '2fa_restablecido' } });
     await this.sessions.revokeAll(id, 'reinicio_2fa', actor.usuarioId, actor);
     return { contrasenaTemporal: temporal };
+  }
+
+  /** One professional record per user (ReTHUS, profession); required to be assigned attentions and to sign. */
+  async registrarProfesional(
+    id: string,
+    dto: { registroRethus: string; profesion: Profesion; especialidad?: string; activo?: boolean },
+    actor: Actor,
+  ) {
+    await this.exigirAlcance(id, actor, 'usuario.editar');
+    const antes = await this.prisma.profesional.findUnique({ where: { usuarioId: id } });
+    const datos = {
+      registroRethus: dto.registroRethus,
+      profesion: dto.profesion,
+      especialidad: dto.especialidad ?? null,
+      activo: dto.activo ?? true,
+    };
+    let profesional;
+    try {
+      profesional = await this.prisma.profesional.upsert({
+        where: { usuarioId: id },
+        create: { usuarioId: id, ...datos },
+        update: datos,
+      });
+    } catch (error) {
+      if (esDuplicado(error)) throw new ConflictException(MENSAJES_USUARIO.rethusDuplicado);
+      throw error;
+    }
+    await this.audit.record({
+      accion: antes ? 'editar' : 'crear',
+      entidad: 'profesional',
+      entidadId: profesional.id,
+      usuarioId: actor.usuarioId,
+      sedeId: actor.sedeId,
+      ip: actor.ip,
+      userAgent: actor.userAgent,
+      antes: antes ? { ...datosDe(antes) } : undefined,
+      despues: datos,
+    });
+    return profesional;
   }
 
   /** Assignments change what a user may do: their sessions close so the change applies at once. */
@@ -327,4 +367,8 @@ export class UsuariosService {
 export async function bloquearAdministradores(tx: Tx): Promise<void> {
   // pg_advisory_xact_lock returns void, which Prisma cannot deserialize: cast it.
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(${ADMIN_ROSTER_LOCK}::bigint)::text`;
+}
+
+function datosDe(p: { registroRethus: string; profesion: string; especialidad: string | null; activo: boolean }) {
+  return { registroRethus: p.registroRethus, profesion: p.profesion, especialidad: p.especialidad, activo: p.activo };
 }

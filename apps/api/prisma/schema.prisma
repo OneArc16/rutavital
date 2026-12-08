@@ -62,6 +62,7 @@ model Usuario {
   sesiones              Sesion[]
   auditorias            Auditoria[]
   pacientesCreados      Paciente[]
+  profesional           Profesional?
 
   @@map("usuario")
 }
@@ -378,4 +379,29 @@ model Acompanante {
 
   @@index([pacienteId, activo])
   @@map("acompanante")
+}
+
+// Fase 2 · Admisiones
+
+enum Profesion {
+  medicina
+  enfermeria
+  odontologia
+
+  @@map("profesion")
+}
+
+/// Health professional data of a user: required to be assigned attentions and to sign (plan).
+model Profesional {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  usuarioId      String    @unique @map("usuario_id") @db.Uuid
+  registroRethus String    @unique @map("registro_rethus")
+  profesion      Profesion
+  especialidad   String?
+  activo         Boolean   @default(true)
+  creadoEn       DateTime  @default(now()) @map("creado_en") @db.Timestamptz
+  actualizadoEn  DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz
+  usuario        Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@map("profesional")
 }
