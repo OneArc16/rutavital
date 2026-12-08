@@ -2,10 +2,14 @@ import { Test } from '@nestjs/testing';
 import type { INestApplication, Type } from '@nestjs/common';
 import pg from 'pg';
 import argon2 from 'argon2';
+import { generate, generateSecret } from 'otplib';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
 import type { Redis } from 'ioredis';
 import { seedAccess } from '../../src/access/seed-access.js';
 import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/app.setup.js';
+import { SecretBox } from '../../src/auth/secret-box.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { REDIS } from '../../src/redis/redis.module.js';
 
@@ -134,4 +138,35 @@ export function refreshCookie(setCookie: string | string[] | undefined): string 
   const raw = list.find((c) => c.startsWith('rv_refresh='));
   if (!raw) throw new Error('rv_refresh cookie not set');
   return raw.split(';')[0];
+}
+
+/**
+ * Logs in a user who already has 2FA enrolled (seeded directly) and returns
+ * request headers for the given sede.
+ */
+export async function loginWithMfa(
+  ctx: TestContext,
+  user: { id: string; usuario: string; password: string },
+  sedeId: string,
+): Promise<Record<string, string>> {
+  const secret = generateSecret();
+  await ctx.prisma.usuario.update({
+    where: { id: user.id },
+    data: { totpActivo: true, totpSecretCifrado: new SecretBox(process.env.TOTP_ENCRYPTION_KEY).seal(secret) },
+  });
+  const http = request(ctx.app.getHttpServer() as App);
+  const challenge = await http.post('/auth/login').send({ usuario: user.usuario, password: user.password });
+  const codigo = await generate({ secret });
+  const session = await request(ctx.app.getHttpServer() as App)
+    .post('/auth/login/2fa')
+    .send({ desafio: challenge.body.desafio, codigo });
+  if (session.status !== 200) throw new Error(`2FA login failed: ${JSON.stringify(session.body)}`);
+  return { Authorization: `Bearer ${session.body.accessToken as string}`, 'x-sede-id': sedeId };
+}
+
+/** An administrador (2FA enrolled) in a fresh sede. */
+export async function adminSession(ctx: TestContext) {
+  const admin = await createUser(ctx.prisma);
+  const sedeId = await grantRole(ctx.prisma, admin.id, 'administrador');
+  return { admin, sedeId, headers: await loginWithMfa(ctx, admin, sedeId) };
 }

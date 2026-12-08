@@ -1,0 +1,167 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import argon2 from 'argon2';
+import { randomBytes } from 'node:crypto';
+import { AccessService } from '../access/access.service.js';
+import { AuditService } from '../audit/audit.service.js';
+import type { RequestMeta } from '../auth/session.service.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+
+export interface Asignacion {
+  rol: string;
+  sedeId: string;
+}
+
+export interface Actor extends RequestMeta {
+  usuarioId: string;
+  sedeId?: string;
+}
+
+export const MENSAJES_USUARIO = {
+  duplicado: 'El usuario o el correo ya existe.',
+  noEncontrado: 'Usuario no encontrado.',
+  sedeNoAdministrada: 'No puede asignar roles en una sede que no administra.',
+  rolDesconocido: (rol: string) => `Rol desconocido: ${rol}.`,
+} as const;
+
+const SELECT = {
+  id: true,
+  usuario: true,
+  email: true,
+  nombres: true,
+  apellidos: true,
+  activo: true,
+  totpActivo: true,
+  debeCambiarContrasena: true,
+  bloqueadoHasta: true,
+  creadoEn: true,
+  asignaciones: {
+    select: { sedeId: true, rol: { select: { codigo: true } }, sede: { select: { nombre: true } } },
+    orderBy: [{ sede: { nombre: 'asc' } }, { rol: { codigo: 'asc' } }],
+  },
+} satisfies Prisma.UsuarioSelect;
+
+type UsuarioVista = Prisma.UsuarioGetPayload<{ select: typeof SELECT }>;
+
+/** Public shape: never includes hashes or TOTP secrets. */
+export function vistaUsuario(u: UsuarioVista) {
+  const { asignaciones, ...resto } = u;
+  return {
+    ...resto,
+    asignaciones: asignaciones.map((a) => ({ rol: a.rol.codigo, sedeId: a.sedeId, sede: a.sede.nombre })),
+  };
+}
+
+/** 16 random characters: meets the password policy and is only shown once. */
+export function contrasenaTemporal(): string {
+  return randomBytes(12).toString('base64url');
+}
+
+export function esDuplicado(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+}
+
+@Injectable()
+export class UsuariosService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: AccessService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async crear(
+    dto: { usuario: string; email: string; nombres: string; apellidos: string; asignaciones: Asignacion[] },
+    actor: Actor,
+  ) {
+    const filas = await this.resolverAsignaciones(dto.asignaciones, actor);
+    const temporal = contrasenaTemporal();
+    let creado: UsuarioVista;
+    try {
+      creado = await this.prisma.usuario.create({
+        data: {
+          usuario: dto.usuario,
+          email: dto.email,
+          nombres: dto.nombres,
+          apellidos: dto.apellidos,
+          passwordHash: await argon2.hash(temporal, { type: argon2.argon2id }),
+          debeCambiarContrasena: true,
+          asignaciones: { create: filas },
+        },
+        select: SELECT,
+      });
+    } catch (error) {
+      if (esDuplicado(error)) throw new ConflictException(MENSAJES_USUARIO.duplicado);
+      throw error;
+    }
+    const vista = vistaUsuario(creado);
+    await this.registrar('crear', creado.id, actor, { despues: { ...dto, asignaciones: vista.asignaciones } });
+    return { ...vista, contrasenaTemporal: temporal };
+  }
+
+  async listar() {
+    const usuarios = await this.prisma.usuario.findMany({ select: SELECT, orderBy: [{ apellidos: 'asc' }, { nombres: 'asc' }] });
+    return usuarios.map(vistaUsuario);
+  }
+
+  async actualizar(id: string, dto: { nombres?: string; apellidos?: string; email?: string }, actor: Actor) {
+    const actual = await this.obtener(id);
+    const cambios = Object.fromEntries(
+      Object.entries(dto).filter(([k, v]) => v !== undefined && actual[k as keyof typeof dto] !== v),
+    );
+    if (Object.keys(cambios).length === 0) return vistaUsuario(actual);
+    let actualizado: UsuarioVista;
+    try {
+      actualizado = await this.prisma.usuario.update({ where: { id }, data: cambios, select: SELECT });
+    } catch (error) {
+      if (esDuplicado(error)) throw new ConflictException(MENSAJES_USUARIO.duplicado);
+      throw error;
+    }
+    await this.registrar('editar', id, actor, {
+      antes: Object.fromEntries(Object.keys(cambios).map((k) => [k, actual[k as keyof typeof dto]])),
+      despues: cambios,
+    });
+    return vistaUsuario(actualizado);
+  }
+
+  async obtener(id: string): Promise<UsuarioVista> {
+    const u = await this.prisma.usuario.findUnique({ where: { id }, select: SELECT });
+    if (!u) throw new NotFoundException(MENSAJES_USUARIO.noEncontrado);
+    return u;
+  }
+
+  /**
+   * Maps role codes to ids and checks the acting administrator manages roles
+   * in every target sede: an admin of sede A cannot grant access to sede B.
+   */
+  async resolverAsignaciones(asignaciones: Asignacion[], actor: Actor) {
+    const codigos = [...new Set(asignaciones.map((a) => a.rol))];
+    const roles = await this.prisma.rol.findMany({ where: { codigo: { in: codigos } } });
+    const desconocidos = codigos.filter((c) => !roles.some((r) => r.codigo === c));
+    if (desconocidos.length > 0) throw new BadRequestException(desconocidos.map(MENSAJES_USUARIO.rolDesconocido));
+
+    for (const sedeId of new Set(asignaciones.map((a) => a.sedeId))) {
+      const permisos = await this.access.permissionsIn(actor.usuarioId, sedeId);
+      if (!permisos?.has('rol.gestionar')) throw new ForbiddenException(MENSAJES_USUARIO.sedeNoAdministrada);
+    }
+    const unicas = new Map(asignaciones.map((a) => [`${a.rol}:${a.sedeId}`, a]));
+    return [...unicas.values()].map((a) => ({ rolId: roles.find((r) => r.codigo === a.rol)!.id, sedeId: a.sedeId }));
+  }
+
+  registrar(
+    accion: 'crear' | 'editar',
+    usuarioAfectado: string,
+    actor: Actor,
+    snapshot: { antes?: unknown; despues?: unknown; detalle?: unknown } = {},
+  ) {
+    return this.audit.record({
+      accion,
+      entidad: 'usuario',
+      entidadId: usuarioAfectado,
+      usuarioId: actor.usuarioId,
+      sedeId: actor.sedeId,
+      ip: actor.ip,
+      userAgent: actor.userAgent,
+      ...snapshot,
+    });
+  }
+}
