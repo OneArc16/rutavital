@@ -1,6 +1,7 @@
 import { Module, StandardSchemaValidationPipe } from '@nestjs/common';
 import { APP_PIPE } from '@nestjs/core';
 import { createObserveModule } from '@nestjs/observe';
+import { AccessModule } from './access/access.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuditModule } from './audit/audit.module.js';
@@ -25,6 +26,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     RedisModule,
     AuditModule,
     AuthModule,
+    // After AuthModule: its global guard must run before PermissionsGuard.
+    AccessModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService, { provide: APP_PIPE, useValue: new StandardSchemaValidationPipe() }],

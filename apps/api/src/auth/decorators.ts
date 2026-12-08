@@ -18,6 +18,9 @@ export const AllowPendingMfaSetup = () => SetMetadata(ALLOW_PENDING_MFA_SETUP, t
 export interface AuthContext {
   usuarioId: string;
   sesionId: string;
+  /** Set by PermissionsGuard on routes that require permissions. */
+  sedeId?: string;
+  permisos?: Set<string>;
 }
 
 export interface AuthenticatedRequest extends Request {

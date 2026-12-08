@@ -3,6 +3,7 @@ import { AuditModule } from '../src/audit/audit.module.js';
 import { AuditService } from '../src/audit/audit.service.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { asOwner } from './support/app.js';
 
 const APPEND_ONLY = /auditoria is append-only/;
 
@@ -57,18 +58,23 @@ describe('auditoria (S3)', () => {
       id = row.id;
     });
 
-    it('rejects UPDATE', async () => {
-      await expect(prisma.$executeRaw`UPDATE auditoria SET entidad = 'x' WHERE id = ${id}::uuid`).rejects.toThrow(
-        APPEND_ONLY,
-      );
+    it('the API role has no UPDATE, DELETE or TRUNCATE privilege', async () => {
+      const denied = /permission denied/;
+      await expect(prisma.$executeRaw`UPDATE auditoria SET entidad = 'x' WHERE id = ${id}::uuid`).rejects.toThrow(denied);
+      await expect(prisma.$executeRaw`DELETE FROM auditoria WHERE id = ${id}::uuid`).rejects.toThrow(denied);
+      await expect(prisma.$executeRawUnsafe('TRUNCATE auditoria')).rejects.toThrow(denied);
     });
 
-    it('rejects DELETE', async () => {
-      await expect(prisma.$executeRaw`DELETE FROM auditoria WHERE id = ${id}::uuid`).rejects.toThrow(APPEND_ONLY);
+    it('the trigger rejects UPDATE even for the table owner', async () => {
+      await expect(asOwner(`UPDATE auditoria SET entidad = 'x' WHERE id = $1`, [id])).rejects.toThrow(APPEND_ONLY);
     });
 
-    it('rejects TRUNCATE', async () => {
-      await expect(prisma.$executeRawUnsafe('TRUNCATE auditoria')).rejects.toThrow(APPEND_ONLY);
+    it('the trigger rejects DELETE even for the table owner', async () => {
+      await expect(asOwner('DELETE FROM auditoria WHERE id = $1', [id])).rejects.toThrow(APPEND_ONLY);
+    });
+
+    it('the trigger rejects TRUNCATE even for the table owner', async () => {
+      await expect(asOwner('TRUNCATE auditoria')).rejects.toThrow(APPEND_ONLY);
     });
 
     it('keeps the row intact after the rejected statements', async () => {

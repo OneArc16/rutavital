@@ -18,6 +18,7 @@ pnpm install
 pnpm db:generate          # generates the Prisma client
 pnpm db:up                # starts PostgreSQL (127.0.0.1:5433) and Redis (127.0.0.1:6379)
 pnpm db:migrate           # applies migrations (run db:generate again after schema changes)
+pnpm db:app-role          # creates/updates the least-privilege role the API connects with
 pnpm db:seed              # default roles and permissions (idempotent)
 pnpm dev:api              # http://localhost:3000/health
 pnpm dev:web              # http://localhost:5173
@@ -26,6 +27,25 @@ pnpm test:e2e             # integration tests against PostgreSQL (needs db:up)
 ```
 
 Integration tests use a separate database (`TEST_DATABASE_URL`, must end in `_test`); the e2e setup creates it and applies migrations automatically.
+
+## Database roles
+
+- `DATABASE_MIGRATION_URL` — the owner; used only by the Prisma CLI (migrations, seed) and `db:app-role`.
+- `DATABASE_URL` — the API, as `APP_DB_USER` (member of `rutavital_app`): `SELECT`, `INSERT`, `UPDATE`; no `DELETE` except on `usuario_rol_sede` and `rol_permiso`; on `auditoria` only `SELECT` and `INSERT`; not owner, so it cannot disable triggers or RLS.
+
+## Permissions and sedes
+
+Routes declare what they need with `@RequirePermissions('usuario.crear')`. The active sede travels in the `x-sede-id` header, and permissions come from the user's roles in that sede only. `GET /auth/sedes` lists the user's sedes with roles and permissions.
+
+Per-sede data is protected with Row Level Security. Query per-sede tables through `prisma.withSede(sedeId, tx => …)`, and give each such table:
+
+```sql
+ALTER TABLE <tabla> ENABLE ROW LEVEL SECURITY;
+CREATE POLICY <tabla>_sede ON <tabla>
+  USING (sede_id = app_sede_actual()) WITH CHECK (sede_id = app_sede_actual());
+```
+
+Without an active sede the policy matches no rows.
 
 ## Authentication
 

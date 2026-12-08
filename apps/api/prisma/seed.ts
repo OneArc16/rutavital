@@ -6,7 +6,7 @@ import { createPrismaAdapter } from '../src/prisma/prisma.service.js';
 
 process.loadEnvFile(resolve(import.meta.dirname, '../../../.env'));
 
-const prisma = new PrismaClient({ adapter: createPrismaAdapter(process.env.DATABASE_URL) });
+const prisma = new PrismaClient({ adapter: createPrismaAdapter(process.env.DATABASE_MIGRATION_URL) });
 
 try {
   await seedAccess(prisma);

@@ -1,5 +1,6 @@
 import { Test } from '@nestjs/testing';
-import type { INestApplication } from '@nestjs/common';
+import type { INestApplication, Type } from '@nestjs/common';
+import pg from 'pg';
 import argon2 from 'argon2';
 import type { Redis } from 'ioredis';
 import { seedAccess } from '../../src/access/seed-access.js';
@@ -14,11 +15,14 @@ export interface TestContext {
   redis: Redis;
 }
 
-export async function createTestApp(): Promise<TestContext> {
+export async function createTestApp(opts: { controllers?: Type[] } = {}): Promise<TestContext> {
   if (process.env.REDIS_URL !== process.env.TEST_REDIS_URL) {
     throw new Error('e2e tests must run against TEST_REDIS_URL');
   }
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+  const moduleRef = await Test.createTestingModule({
+    imports: [AppModule],
+    controllers: opts.controllers ?? [],
+  }).compile();
   const app = moduleRef.createNestApplication();
   configureApp(app);
   await app.init();
@@ -29,8 +33,8 @@ export async function createTestApp(): Promise<TestContext> {
   return { app, prisma, redis };
 }
 
-/** Assigns a seeded role to the user in a fresh test sede. */
-export async function grantRole(prisma: PrismaService, usuarioId: string, rolCodigo: string): Promise<void> {
+/** Creates a sede of the test institution. */
+export async function createSede(prisma: PrismaService, opts: { activa?: boolean } = {}): Promise<string> {
   const tag = crypto.randomUUID().slice(0, 8);
   const institucion = await prisma.institucion.upsert({
     where: { nit: '900000000-0' },
@@ -43,10 +47,36 @@ export async function grantRole(prisma: PrismaService, usuarioId: string, rolCod
       nombre: `Sede ${tag}`,
       codigoHabilitacionReps: `TEST-${tag}`,
       municipioDivipola: '11001',
+      activa: opts.activa ?? true,
     },
   });
+  return sede.id;
+}
+
+/** Assigns a seeded role to the user in the given sede (a fresh one by default); returns the sede id. */
+export async function grantRole(
+  prisma: PrismaService,
+  usuarioId: string,
+  rolCodigo: string,
+  sedeId?: string,
+): Promise<string> {
+  const sede = sedeId ?? (await createSede(prisma));
   const rol = await prisma.rol.findUniqueOrThrow({ where: { codigo: rolCodigo } });
-  await prisma.usuarioRolSede.create({ data: { usuarioId, rolId: rol.id, sedeId: sede.id } });
+  await prisma.usuarioRolSede.create({ data: { usuarioId, rolId: rol.id, sedeId: sede } });
+  return sede;
+}
+
+/** Runs SQL as the database owner (migrations role), never as the API role. */
+export async function asOwner<T = unknown>(sql: string, params: unknown[] = []): Promise<T[]> {
+  const url = process.env.TEST_DATABASE_MIGRATION_URL;
+  if (!url) throw new Error('TEST_DATABASE_MIGRATION_URL is not set');
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    return (await client.query(sql, params)).rows as T[];
+  } finally {
+    await client.end();
+  }
 }
 
 let counter = 0;
