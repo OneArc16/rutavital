@@ -54,6 +54,20 @@ It prints a temporary password once; at first login the administrator must chang
 
 All of them are audited. Deactivation, password and 2FA resets, assignment changes and role-permission edits close the affected users' sessions at once (editing names or reactivating does not). Account actions only reach users whose sedes are all sedes where the administrator holds the required permission, and an administrator cannot apply them, or role assignments, to themselves. At least one active administrador always remains, and the administrador role always keeps `usuario.*`, `rol.gestionar` and `hc.acceso_excepcional`. 2FA is mandatory for any role holding `hc.firmar` or one of those permissions.
 
+## Admissions
+
+Admissions are per sede (Row Level Security on `sede_id`; all queries go through `prisma.withSede`). States move one way only — `registrada → activada → en_atencion → cerrada`, plus `anulada` (from registrada or activada, with a reason) and `no_asistio` (from activada) — enforced by the API and by a database trigger.
+
+| Endpoint | Permission | Purpose |
+| --- | --- | --- |
+| `PUT /usuarios/:id/profesional` | `usuario.editar` | ReTHUS, profession (medicina, enfermeria, odontologia), specialty |
+| `GET /profesionales` | `admision.gestionar` | Professionals who can attend in the active sede |
+| `POST /admisiones` | `admision.gestionar` | Register `{ pacienteId }` |
+| `GET /admisiones/:id` | `admision.gestionar` | Read |
+| `POST /admisiones/:id/activar` | `admision.gestionar` | `{ tipoAtencion, profesionalId, fechaAtencion, numeroAutorizacion? }`; computes the life course and snapshots EPS and regime |
+| `POST /admisiones/:id/anular` | `admision.gestionar` | `{ motivo }` |
+| `POST /admisiones/:id/no-asistio` | `admision.gestionar` | Patient did not arrive |
+
 ## Patients
 
 Patients belong to the institution (not to a sede); every action is audited with the active sede.
