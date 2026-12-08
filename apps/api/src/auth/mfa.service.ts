@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { generateSecret, generateURI, verify } from 'otplib';
+import { MFA_REQUIRED_PERMISSIONS } from '../access/role-permissions.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { Usuario } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -21,13 +22,20 @@ export class MfaService {
     private readonly audit: AuditService,
   ) {}
 
-  /** Required for administrators and for anyone allowed to sign clinical records, in any sede. */
+  /**
+   * Required for administrators, for anyone allowed to sign clinical records,
+   * and for any role holding a sensitive permission (managing users or roles,
+   * exceptional clinical access), in any sede.
+   */
   async isRequired(usuarioId: string): Promise<boolean> {
     const count = await this.prisma.usuarioRolSede.count({
       where: {
         usuarioId,
         rol: {
-          OR: [{ codigo: 'administrador' }, { permisos: { some: { permiso: { codigo: 'hc.firmar' } } } }],
+          OR: [
+            { codigo: 'administrador' },
+            { permisos: { some: { permiso: { codigo: { in: [...MFA_REQUIRED_PERMISSIONS] } } } } },
+          ],
         },
       },
     });

@@ -74,3 +74,15 @@ export const CLINICAL_PERMISSIONS: readonly string[] = ['hc.leer', 'hc.escribir'
  * through audited exceptional access).
  */
 export const ROLES_WITHOUT_CLINICAL_ACCESS: readonly string[] = ['administrador', 'admisionista'];
+
+/** The administrador role always keeps these, so the institution can always be administered. */
+export const CORE_ADMIN_PERMISSIONS: readonly string[] = [
+  'usuario.crear',
+  'usuario.editar',
+  'usuario.desactivar',
+  'rol.gestionar',
+  'hc.acceso_excepcional',
+];
+
+/** Holding any of these makes 2FA mandatory, whatever the role is called (plan: admins and signers). */
+export const MFA_REQUIRED_PERMISSIONS: readonly string[] = ['hc.firmar', ...CORE_ADMIN_PERMISSIONS];

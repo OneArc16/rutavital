@@ -23,6 +23,19 @@ export class AccessService {
     return new Set(rows.flatMap((r) => r.rol.permisos.map((p) => p.permiso.codigo)));
   }
 
+  /** Active sedes where the user holds `permiso`: the sedes where they may perform that action. */
+  async sedesConPermiso(usuarioId: string, permiso: string): Promise<Set<string>> {
+    const rows = await this.prisma.usuarioRolSede.findMany({
+      where: {
+        usuarioId,
+        sede: { activa: true },
+        rol: { permisos: { some: { permiso: { codigo: permiso } } } },
+      },
+      select: { sedeId: true },
+    });
+    return new Set(rows.map((r) => r.sedeId));
+  }
+
   /** Sedes the user can work in, for the sede selector. */
   async sedesOf(usuarioId: string): Promise<SedeAccess[]> {
     const rows = await this.prisma.usuarioRolSede.findMany({

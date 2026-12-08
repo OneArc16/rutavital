@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Get, NotFoundException, Param, P
 import type { Request } from 'express';
 import { z } from 'zod';
 import { RequirePermissions } from '../access/permissions.guard.js';
-import { CLINICAL_PERMISSIONS, ROLES_WITHOUT_CLINICAL_ACCESS } from '../access/role-permissions.js';
+import { CLINICAL_PERMISSIONS, CORE_ADMIN_PERMISSIONS, ROLES_WITHOUT_CLINICAL_ACCESS } from '../access/role-permissions.js';
 import { AuditService } from '../audit/audit.service.js';
 import { CurrentAuth, type AuthContext } from '../auth/decorators.js';
 import { SessionService } from '../auth/session.service.js';
@@ -51,6 +51,9 @@ export class RolesController {
     const solicitados = [...new Set(dto.permisos)];
     if (ROLES_WITHOUT_CLINICAL_ACCESS.includes(codigo) && solicitados.some((p) => CLINICAL_PERMISSIONS.includes(p))) {
       throw new BadRequestException(`El rol ${codigo} no puede recibir permisos clínicos.`);
+    }
+    if (codigo === 'administrador' && !CORE_ADMIN_PERMISSIONS.every((p) => solicitados.includes(p))) {
+      throw new BadRequestException(`El rol administrador debe conservar: ${CORE_ADMIN_PERMISSIONS.join(', ')}.`);
     }
     const permisos = await this.prisma.permiso.findMany({ where: { codigo: { in: solicitados } } });
     const desconocidos = solicitados.filter((p) => !permisos.some((x) => x.codigo === p));

@@ -43,8 +43,8 @@ export class UsuariosController {
 
   @RequirePermissions('usuario.editar')
   @Get()
-  listar() {
-    return this.usuarios.listar();
+  listar(@CurrentAuth() auth: AuthContext, @Req() req: Request) {
+    return this.usuarios.listar(actorDe(auth, req));
   }
 
   @RequirePermissions('usuario.editar')

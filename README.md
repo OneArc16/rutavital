@@ -52,7 +52,7 @@ It prints a temporary password once; at first login the administrator must chang
 | `POST /usuarios/:id/asignaciones`, `/asignaciones/retirar` | `rol.gestionar` | `{ rol, sedeId }`, only in sedes the administrator manages |
 | `GET /roles`, `PUT /roles/:codigo/permisos` | `rol.gestionar` | Role grants; `administrador` and `admisionista` never get clinical permissions |
 
-Every one of these actions closes the affected user's sessions at once, is audited, and cannot be applied by an administrator to themselves where that would lock them out. At least one active administrador always remains.
+All of them are audited. Deactivation, password and 2FA resets, assignment changes and role-permission edits close the affected users' sessions at once (editing names or reactivating does not). Account actions only reach users whose sedes are all sedes where the administrator holds the required permission, and an administrator cannot apply them, or role assignments, to themselves. At least one active administrador always remains, and the administrador role always keeps `usuario.*`, `rol.gestionar` and `hc.acceso_excepcional`. 2FA is mandatory for any role holding `hc.firmar` or one of those permissions.
 
 ## Patients
 

@@ -25,6 +25,7 @@ export const MENSAJES_USUARIO = {
   asignacionExiste: 'El usuario ya tiene ese rol en esa sede.',
   asignacionNoExiste: 'El usuario no tiene ese rol en esa sede.',
   ultimoAdministrador: 'Debe quedar al menos un administrador activo.',
+  fueraDeAlcance: 'No puede administrar usuarios de una sede que no administra.',
   rolDesconocido: (rol: string) => `Rol desconocido: ${rol}.`,
 } as const;
 
@@ -61,6 +62,11 @@ export function contrasenaTemporal(): string {
   return randomBytes(12).toString('base64url');
 }
 
+/** Serializes every change to who is an active administrador (and the bootstrap). */
+export const ADMIN_ROSTER_LOCK = 734_280_001;
+
+type Tx = Prisma.TransactionClient;
+
 export function esDuplicado(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 }
@@ -77,16 +83,19 @@ export class UsuariosService {
   /** Deactivation is how users leave: never deleted, so what they signed stays traceable. */
   async desactivar(id: string, actor: Actor) {
     this.noPropio(id, actor);
-    await this.obtener(id);
-    await this.exigirOtroAdministrador({ usuarioId: id });
-    await this.prisma.usuario.update({ where: { id }, data: { activo: false } });
+    await this.exigirAlcance(id, actor, 'usuario.desactivar');
+    await this.prisma.$transaction(async (tx) => {
+      await bloquearAdministradores(tx);
+      await this.exigirOtroAdministrador(tx, { usuarioId: id });
+      await tx.usuario.update({ where: { id }, data: { activo: false } });
+    });
     await this.registrar('editar', id, actor, { antes: { activo: true }, despues: { activo: false } });
     await this.sessions.revokeAll(id, 'usuario_desactivado', actor.usuarioId, actor);
     return vistaUsuario(await this.obtener(id));
   }
 
   async activar(id: string, actor: Actor) {
-    await this.obtener(id);
+    await this.exigirAlcance(id, actor, 'usuario.desactivar');
     await this.prisma.usuario.update({ where: { id }, data: { activo: true } });
     await this.registrar('editar', id, actor, { antes: { activo: false }, despues: { activo: true } });
     return vistaUsuario(await this.obtener(id));
@@ -95,7 +104,7 @@ export class UsuariosService {
   /** New temporary password (forced change), unlocks the account and closes every session. */
   async restablecerContrasena(id: string, actor: Actor) {
     this.noPropio(id, actor);
-    await this.obtener(id);
+    await this.exigirAlcance(id, actor, 'usuario.editar');
     const temporal = contrasenaTemporal();
     await this.prisma.usuario.update({
       where: { id },
@@ -118,7 +127,7 @@ export class UsuariosService {
    */
   async restablecer2fa(id: string, actor: Actor) {
     this.noPropio(id, actor);
-    await this.obtener(id);
+    await this.exigirAlcance(id, actor, 'usuario.editar');
     const temporal = contrasenaTemporal();
     await this.prisma.usuario.update({
       where: { id },
@@ -139,6 +148,8 @@ export class UsuariosService {
 
   /** Assignments change what a user may do: their sessions close so the change applies at once. */
   async agregarAsignacion(id: string, asignacion: Asignacion, actor: Actor) {
+    // Includes clinical roles: an administrador never grants themselves clinical access.
+    this.noPropio(id, actor);
     await this.obtener(id);
     const [fila] = await this.resolverAsignaciones([asignacion], actor);
     try {
@@ -159,9 +170,12 @@ export class UsuariosService {
       where: { usuarioId_rolId_sedeId: { usuarioId: id, ...fila } },
     });
     if (!existente) throw new NotFoundException(MENSAJES_USUARIO.asignacionNoExiste);
-    if (asignacion.rol === 'administrador') await this.exigirOtroAdministrador({ asignacionId: existente.id });
 
-    await this.prisma.usuarioRolSede.delete({ where: { id: existente.id } });
+    await this.prisma.$transaction(async (tx) => {
+      await bloquearAdministradores(tx);
+      if (asignacion.rol === 'administrador') await this.exigirOtroAdministrador(tx, { asignacionId: existente.id });
+      await tx.usuarioRolSede.delete({ where: { id: existente.id } });
+    });
     await this.registrar('editar', id, actor, { despues: { asignacionRetirada: asignacion } });
     await this.sessions.revokeAll(id, 'cambio_rol_sede', actor.usuarioId, actor);
     return vistaUsuario(await this.obtener(id));
@@ -171,12 +185,12 @@ export class UsuariosService {
    * Refuses a change that would leave no active user holding the
    * administrador role in an active sede (nobody could manage users again).
    */
-  private async exigirOtroAdministrador(excluir: { usuarioId?: string; asignacionId?: string }) {
+  private async exigirOtroAdministrador(tx: Tx, excluir: { usuarioId?: string; asignacionId?: string }) {
     const afectado = excluir.usuarioId
-      ? await this.prisma.usuarioRolSede.count({ where: { usuarioId: excluir.usuarioId, rol: { codigo: 'administrador' } } })
+      ? await tx.usuarioRolSede.count({ where: { usuarioId: excluir.usuarioId, rol: { codigo: 'administrador' } } })
       : 1;
     if (afectado === 0) return;
-    const restantes = await this.prisma.usuarioRolSede.count({
+    const restantes = await tx.usuarioRolSede.count({
       where: {
         rol: { codigo: 'administrador' },
         sede: { activa: true },
@@ -186,6 +200,20 @@ export class UsuariosService {
       },
     });
     if (restantes === 0) throw new ConflictException(MENSAJES_USUARIO.ultimoAdministrador);
+  }
+
+  /**
+   * An account action reaches only the sedes where the actor holds the
+   * permission it requires: every sede the target works in must be one of them
+   * (users without a sede yet are reachable). Same rule as role assignment:
+   * sede A cannot act on sede B.
+   */
+  private async exigirAlcance(id: string, actor: Actor, permiso: string): Promise<void> {
+    const target = await this.obtener(id);
+    const administradas = await this.access.sedesConPermiso(actor.usuarioId, permiso);
+    if (target.asignaciones.some((a) => !administradas.has(a.sedeId))) {
+      throw new ForbiddenException(MENSAJES_USUARIO.fueraDeAlcance);
+    }
   }
 
   private noPropio(id: string, actor: Actor) {
@@ -221,12 +249,19 @@ export class UsuariosService {
     return { ...vista, contrasenaTemporal: temporal };
   }
 
-  async listar() {
-    const usuarios = await this.prisma.usuario.findMany({ select: SELECT, orderBy: [{ apellidos: 'asc' }, { nombres: 'asc' }] });
+  /** Users working in a sede where the actor may edit users, plus users without any sede yet. */
+  async listar(actor: Actor) {
+    const administradas = [...(await this.access.sedesConPermiso(actor.usuarioId, 'usuario.editar'))];
+    const usuarios = await this.prisma.usuario.findMany({
+      where: { OR: [{ asignaciones: { none: {} } }, { asignaciones: { some: { sedeId: { in: administradas } } } }] },
+      select: SELECT,
+      orderBy: [{ apellidos: 'asc' }, { nombres: 'asc' }],
+    });
     return usuarios.map(vistaUsuario);
   }
 
   async actualizar(id: string, dto: { nombres?: string; apellidos?: string; email?: string }, actor: Actor) {
+    await this.exigirAlcance(id, actor, 'usuario.editar');
     const actual = await this.obtener(id);
     const cambios = Object.fromEntries(
       Object.entries(dto).filter(([k, v]) => v !== undefined && actual[k as keyof typeof dto] !== v),
@@ -262,9 +297,9 @@ export class UsuariosService {
     const desconocidos = codigos.filter((c) => !roles.some((r) => r.codigo === c));
     if (desconocidos.length > 0) throw new BadRequestException(desconocidos.map(MENSAJES_USUARIO.rolDesconocido));
 
+    const gestionadas = await this.access.sedesConPermiso(actor.usuarioId, 'rol.gestionar');
     for (const sedeId of new Set(asignaciones.map((a) => a.sedeId))) {
-      const permisos = await this.access.permissionsIn(actor.usuarioId, sedeId);
-      if (!permisos?.has('rol.gestionar')) throw new ForbiddenException(MENSAJES_USUARIO.sedeNoAdministrada);
+      if (!gestionadas.has(sedeId)) throw new ForbiddenException(MENSAJES_USUARIO.sedeNoAdministrada);
     }
     const unicas = new Map(asignaciones.map((a) => [`${a.rol}:${a.sedeId}`, a]));
     return [...unicas.values()].map((a) => ({ rolId: roles.find((r) => r.codigo === a.rol)!.id, sedeId: a.sedeId }));
@@ -287,4 +322,9 @@ export class UsuariosService {
       ...snapshot,
     });
   }
+}
+
+export async function bloquearAdministradores(tx: Tx): Promise<void> {
+  // pg_advisory_xact_lock returns void, which Prisma cannot deserialize: cast it.
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(${ADMIN_ROSTER_LOCK}::bigint)::text`;
 }

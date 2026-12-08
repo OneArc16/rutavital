@@ -2,7 +2,7 @@ import argon2 from 'argon2';
 import { seedAccess } from '../access/seed-access.js';
 import type { AuditService } from '../audit/audit.service.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
-import { contrasenaTemporal } from './usuarios.service.js';
+import { bloquearAdministradores, contrasenaTemporal } from './usuarios.service.js';
 
 export class BootstrapError extends Error {}
 
@@ -19,8 +19,12 @@ export interface BootstrapInput {
   apellidos: string;
 }
 
-/** Arbitrary constant: serializes concurrent bootstraps. */
-const BOOTSTRAP_LOCK = 734_280_001;
+async function hayAdministradorActivo(db: Pick<PrismaClient, 'usuarioRolSede'>): Promise<boolean> {
+  const admins = await db.usuarioRolSede.count({
+    where: { rol: { codigo: 'administrador' }, usuario: { activo: true }, sede: { activa: true } },
+  });
+  return admins > 0;
+}
 
 /**
  * Creates the institution, its first sede and the first administrador.
@@ -33,18 +37,15 @@ export async function bootstrapAdmin(
   audit: AuditService,
   input: BootstrapInput,
 ): Promise<{ usuarioId: string; contrasenaTemporal: string }> {
+  // Refuse before touching anything: a refused bootstrap must change no data.
+  if (await hayAdministradorActivo(prisma)) throw new BootstrapError('Ya existe un administrador activo.');
   await seedAccess(prisma);
   const temporal = contrasenaTemporal();
   const passwordHash = await argon2.hash(temporal, { type: argon2.argon2id });
 
   const usuarioId = await prisma.$transaction(async (tx) => {
-    // The function returns void, which Prisma cannot deserialize: cast it.
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(${BOOTSTRAP_LOCK}::bigint)::text`;
-
-    const admins = await tx.usuarioRolSede.count({
-      where: { rol: { codigo: 'administrador' }, usuario: { activo: true }, sede: { activa: true } },
-    });
-    if (admins > 0) throw new BootstrapError('Ya existe un administrador activo.');
+    await bloquearAdministradores(tx);
+    if (await hayAdministradorActivo(tx)) throw new BootstrapError('Ya existe un administrador activo.');
 
     const municipio = await tx.catalogoDivipola.findFirst({ where: { codigo: input.municipio, activo: true } });
     if (!municipio) {
