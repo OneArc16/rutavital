@@ -3,6 +3,8 @@ import { AuditService } from '../audit/audit.service.js';
 import type { RequestMeta } from '../auth/session.service.js';
 import { Prisma, type MedioPago, type Recaudo } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { hoyEnBogota } from '@rutavital/shared';
+import { bloquearCaja, cajaCerrada, MENSAJES_CIERRE } from './cierres.service.js';
 
 export interface Actor extends RequestMeta {
   usuarioId: string;
@@ -46,6 +48,10 @@ export class RecaudosService {
     let recaudo: Recaudo;
     try {
       recaudo = await this.prisma.withSede(actor.sedeId, async (tx) => {
+        await bloquearCaja(tx, actor.usuarioId, actor.sedeId);
+        if (await cajaCerrada(tx, actor.usuarioId, actor.sedeId, hoyEnBogota())) {
+          throw new ConflictException(MENSAJES_CIERRE.cerrada);
+        }
         const a = await tx.admision.findUnique({ where: { id: admisionId } });
         if (!a) throw new NotFoundException(MENSAJES_RECAUDO.admisionNoEncontrada);
         if (!ESTADOS_COBRABLES.includes(a.estado)) throw new ConflictException(MENSAJES_RECAUDO.estado);
@@ -86,6 +92,12 @@ export class RecaudosService {
 
   async anular(id: string, motivo: string, actor: Actor) {
     const anulado = await this.prisma.withSede(actor.sedeId, async (tx) => {
+      const recibo = await tx.recaudo.findUnique({ where: { id } });
+      if (!recibo) throw new NotFoundException(MENSAJES_RECAUDO.noEncontrado);
+      // A closed cash day is final: annulling one of its receipts would change the closing.
+      if (await cajaCerrada(tx, recibo.cajeroId, recibo.sedeId, hoyEnBogota(recibo.fecha))) {
+        throw new ConflictException(MENSAJES_CIERRE.reciboCerrado);
+      }
       const { count } = await tx.recaudo.updateMany({
         where: { id, estado: 'vigente' },
         data: { estado: 'anulado', motivoAnulacion: motivo, anuladoPorId: actor.usuarioId, anuladoEn: new Date() },

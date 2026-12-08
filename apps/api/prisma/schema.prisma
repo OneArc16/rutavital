@@ -711,3 +711,27 @@ model ReciboConsecutivo {
 
   @@map("recibo_consecutivo")
 }
+
+/// Daily cash closing per cashier and sede (plan: totals by payment means, annulled receipts,
+/// difference in the count). Immutable; per-sede RLS.
+model CierreCaja {
+  id                   String   @id @default(uuid(7)) @db.Uuid
+  usuarioId            String   @map("usuario_id") @db.Uuid
+  sedeId               String   @map("sede_id") @db.Uuid
+  fecha                DateTime @db.Date
+  totalEfectivo        Decimal  @map("total_efectivo") @db.Decimal(14, 2)
+  totalTransferenciaQr Decimal  @map("total_transferencia_qr") @db.Decimal(14, 2)
+  totalDatafono        Decimal  @map("total_datafono") @db.Decimal(14, 2)
+  totalElectronico     Decimal  @map("total_electronico") @db.Decimal(14, 2)
+  totalAnulado         Decimal  @map("total_anulado") @db.Decimal(14, 2)
+  cantidadRecibos      Int      @map("cantidad_recibos")
+  cantidadAnulados     Int      @map("cantidad_anulados")
+  efectivoContado      Decimal  @map("efectivo_contado") @db.Decimal(14, 2)
+  diferencia           Decimal  @db.Decimal(14, 2)
+  observaciones        String?
+  creadoEn             DateTime @default(now()) @map("creado_en") @db.Timestamptz
+
+  @@unique([usuarioId, sedeId, fecha])
+  @@index([sedeId, fecha])
+  @@map("cierre_caja")
+}

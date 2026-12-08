@@ -89,6 +89,8 @@ Permission `tarifas.editar`; every change is audited. `PUT /tarifas/uvb/:anio` s
 
 Permission `caja.recaudar`. `POST /admisiones/:id/recaudo` `{ medioPago: efectivo | transferencia_qr | datafono }` charges the cuota settled at activation and issues a receipt numbered per sede (`RC-000001`, gapless, never reused); `GET /recaudos/:id` returns it with what is needed to print; `POST /recaudos/:id/anular` `{ motivo }` annuls it (never deleted; the database only allows the annulment columns to change). `POST /admisiones/:id/exonerar` `{ justificacion }` exonerates manually, audited; a valid receipt must be annulled first.
 
+Daily closing: `GET /caja/resumen?fecha=` shows the signed-in cashier's day in the sede (count and total per payment means, annulled receipts, closing if done); `POST /caja/cierre` `{ efectivoContado, observaciones? }` closes today once, storing totals and the difference against the counted cash; `GET /caja/cierres?fecha=` lists the sede's closings. After closing, that cashier cannot collect or annul receipts of that day. Closings are immutable.
+
 Supports live in object storage (bucket `S3_BUCKET`), never in the database; rows are per sede (RLS) and immutable for the API. The plan named MinIO, whose images are no longer published; any S3-compatible server works.
 
 ## Patients
