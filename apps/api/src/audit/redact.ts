@@ -1,7 +1,19 @@
 const REDACTED = '[REDACTED]';
 
 // Compared after lowercasing and removing "_" so passwordHash, password_hash and PASSWORD all match.
-const SECRET_KEYS = new Set(['password', 'passwordhash', 'refreshhash', 'refreshtoken', 'totpsecret', 'token']);
+const SECRET_KEYS = new Set([
+  'password',
+  'passwordhash',
+  'refreshhash',
+  'refreshtoken',
+  'token',
+  'accesstoken',
+  'secret',
+  'totpsecret',
+  'totpsecretcifrado',
+  'otpauthuri',
+  'desafio',
+]);
 
 function isSecretKey(key: string): boolean {
   return SECRET_KEYS.has(key.toLowerCase().replaceAll('_', ''));

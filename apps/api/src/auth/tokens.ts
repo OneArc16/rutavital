@@ -16,4 +16,11 @@ export interface AccessTokenClaims {
   ver: number;
   /** Present while the user must change the password. */
   pwd?: true;
+  /** Present while a user who requires 2FA has not enrolled yet. */
+  mfa?: 'setup';
+}
+
+export interface MfaChallengeClaims {
+  sub: string;
+  ver: number;
 }

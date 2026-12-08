@@ -12,6 +12,7 @@ export type RevocationReason =
   | 'usuario_desactivado'
   | 'cambio_rol_sede'
   | 'reinicio_2fa'
+  | 'activacion_2fa'
   | 'contrasena_restablecida';
 
 export interface RequestMeta {

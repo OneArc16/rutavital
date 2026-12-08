@@ -16,19 +16,30 @@ import {
   MAX_FAILED_ATTEMPTS,
   MAX_SESSION_MS,
   MESSAGES,
+  MFA_AUDIENCE,
+  MFA_CHALLENGE_TTL,
   REFRESH_REUSE_GRACE_MS,
 } from './auth.constants.js';
+import { MfaService } from './mfa.service.js';
 import { validatePassword } from './password-policy.js';
 import { SessionService, type RequestMeta } from './session.service.js';
 import { SessionStore } from './session-store.js';
-import { generateRefreshToken, hashToken, type AccessTokenClaims } from './tokens.js';
+import { generateRefreshToken, hashToken, type AccessTokenClaims, type MfaChallengeClaims } from './tokens.js';
 
 export interface IssuedSession {
   accessToken: string;
   expiresIn: number;
   debeCambiarContrasena: boolean;
+  configurar2fa: boolean;
   refreshToken: string;
   refreshExpires: Date;
+}
+
+/** Returned instead of a session when the user has 2FA active. */
+export interface MfaChallenge {
+  requiere2fa: true;
+  desafio: string;
+  expiresIn: number;
 }
 
 const HASH_OPTIONS = { type: argon2.argon2id } as const;
@@ -44,13 +55,14 @@ export class AuthService implements OnModuleInit {
     private readonly store: SessionStore,
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
+    private readonly mfa: MfaService,
   ) {}
 
   async onModuleInit(): Promise<void> {
     this.dummyHash = await argon2.hash(generateRefreshToken(), HASH_OPTIONS);
   }
 
-  async login(usuario: string, password: string, meta: RequestMeta): Promise<IssuedSession> {
+  async login(usuario: string, password: string, meta: RequestMeta): Promise<IssuedSession | MfaChallenge> {
     const user = await this.prisma.usuario.findUnique({ where: { usuario } });
     const valid = await argon2.verify(user?.passwordHash ?? this.dummyHash, password);
 
@@ -67,10 +79,52 @@ export class AuthService implements OnModuleInit {
     }
 
     if (!valid) {
-      await this.registerFailure(user, meta);
+      await this.registerFailure(user, 'contrasena', meta);
       throw new UnauthorizedException(MESSAGES.loginFailed);
     }
 
+    // Password is right but the second factor is still missing: the failure
+    // counter is not reset yet, so wrong codes keep counting toward lockout.
+    if (user.totpActivo) {
+      const claims: MfaChallengeClaims = { sub: user.id, ver: user.versionSesion };
+      return {
+        requiere2fa: true,
+        desafio: await this.jwt.signAsync(claims, { audience: MFA_AUDIENCE, expiresIn: MFA_CHALLENGE_TTL }),
+        expiresIn: MFA_CHALLENGE_TTL,
+      };
+    }
+
+    return this.openSession(user, meta, {});
+  }
+
+  /** Second login step for users with 2FA active. */
+  async loginWithMfa(desafio: string, codigo: string, meta: RequestMeta): Promise<IssuedSession> {
+    let claims: MfaChallengeClaims;
+    try {
+      claims = await this.jwt.verifyAsync<MfaChallengeClaims>(desafio, { audience: MFA_AUDIENCE });
+    } catch {
+      throw new UnauthorizedException(MESSAGES.mfaChallengeExpired);
+    }
+
+    const user = await this.prisma.usuario.findUnique({ where: { id: claims.sub } });
+    if (!user || user.versionSesion !== claims.ver) throw new UnauthorizedException(MESSAGES.mfaChallengeExpired);
+
+    const locked = user.bloqueadoHasta !== null && user.bloqueadoHasta.getTime() > Date.now();
+    if (locked || !user.activo) {
+      await this.failedAudit(user, locked ? 'bloqueado' : 'inactivo', meta);
+      throw new UnauthorizedException(MESSAGES.loginFailed);
+    }
+
+    if (!(await this.mfa.verifyLogin(user, codigo))) {
+      await this.registerFailure(user, 'codigo_2fa', meta);
+      throw new UnauthorizedException(MESSAGES.mfaInvalid);
+    }
+
+    return this.openSession(user, meta, { mfa: true });
+  }
+
+  private async openSession(user: Usuario, meta: RequestMeta, detalle: Record<string, unknown>) {
+    const now = Date.now();
     await this.prisma.usuario.update({
       where: { id: user.id },
       data: { intentosFallidos: 0, bloqueadoHasta: null },
@@ -93,6 +147,7 @@ export class AuthService implements OnModuleInit {
       entidad: 'sesion',
       entidadId: sesion.id,
       usuarioId: user.id,
+      detalle: Object.keys(detalle).length > 0 ? detalle : undefined,
       ...meta,
     });
 
@@ -164,13 +219,21 @@ export class AuthService implements OnModuleInit {
     });
   }
 
-  private async issue(user: Usuario, sesionId: string, refreshToken: string, refreshExpires: Date) {
+  private async issue(
+    user: Usuario,
+    sesionId: string,
+    refreshToken: string,
+    refreshExpires: Date,
+  ): Promise<IssuedSession> {
+    const configurar2fa = !user.totpActivo && (await this.mfa.isRequired(user.id));
     const claims: AccessTokenClaims = { sub: user.id, sid: sesionId, ver: user.versionSesion };
     if (user.debeCambiarContrasena) claims.pwd = true;
+    if (configurar2fa) claims.mfa = 'setup';
     return {
       accessToken: await this.jwt.signAsync(claims),
       expiresIn: ACCESS_TOKEN_TTL,
       debeCambiarContrasena: user.debeCambiarContrasena,
+      configurar2fa,
       refreshToken,
       refreshExpires,
     };
@@ -193,13 +256,13 @@ export class AuthService implements OnModuleInit {
     });
   }
 
-  private async registerFailure(user: Usuario, meta: RequestMeta): Promise<void> {
+  private async registerFailure(user: Usuario, motivo: string, meta: RequestMeta): Promise<void> {
     const { intentosFallidos } = await this.prisma.usuario.update({
       where: { id: user.id },
       data: { intentosFallidos: { increment: 1 } },
       select: { intentosFallidos: true },
     });
-    await this.failedAudit(user, 'contrasena', meta);
+    await this.failedAudit(user, motivo, meta);
 
     if (intentosFallidos >= MAX_FAILED_ATTEMPTS) {
       const hasta = new Date(Date.now() + LOCKOUT_MS);

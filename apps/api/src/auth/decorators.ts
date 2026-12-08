@@ -7,8 +7,13 @@ export const ALLOW_PENDING_PASSWORD_CHANGE = 'auth:allowPendingPasswordChange';
 /** Route needs no access token. Every other route does (global guard). */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 
+export const ALLOW_PENDING_MFA_SETUP = 'auth:allowPendingMfaSetup';
+
 /** Route stays reachable while the user must still change the password. */
 export const AllowPendingPasswordChange = () => SetMetadata(ALLOW_PENDING_PASSWORD_CHANGE, true);
+
+/** Route stays reachable while a user who requires 2FA has not enrolled yet. */
+export const AllowPendingMfaSetup = () => SetMetadata(ALLOW_PENDING_MFA_SETUP, true);
 
 export interface AuthContext {
   usuarioId: string;

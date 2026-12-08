@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import argon2 from 'argon2';
 import type { Redis } from 'ioredis';
+import { seedAccess } from '../../src/access/seed-access.js';
 import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/app.setup.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
@@ -23,7 +24,29 @@ export async function createTestApp(): Promise<TestContext> {
   await app.init();
   const redis = app.get<Redis>(REDIS);
   await redis.flushdb();
-  return { app, prisma: app.get(PrismaService), redis };
+  const prisma = app.get(PrismaService);
+  await seedAccess(prisma);
+  return { app, prisma, redis };
+}
+
+/** Assigns a seeded role to the user in a fresh test sede. */
+export async function grantRole(prisma: PrismaService, usuarioId: string, rolCodigo: string): Promise<void> {
+  const tag = crypto.randomUUID().slice(0, 8);
+  const institucion = await prisma.institucion.upsert({
+    where: { nit: '900000000-0' },
+    update: {},
+    create: { nit: '900000000-0', razonSocial: 'IPS de pruebas', codigoPrestadorReps: 'TEST-IPS' },
+  });
+  const sede = await prisma.sede.create({
+    data: {
+      institucionId: institucion.id,
+      nombre: `Sede ${tag}`,
+      codigoHabilitacionReps: `TEST-${tag}`,
+      municipioDivipola: '11001',
+    },
+  });
+  const rol = await prisma.rol.findUniqueOrThrow({ where: { codigo: rolCodigo } });
+  await prisma.usuarioRolSede.create({ data: { usuarioId, rolId: rol.id, sedeId: sede.id } });
 }
 
 let counter = 0;

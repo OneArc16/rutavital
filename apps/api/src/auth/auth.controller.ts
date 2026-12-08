@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { REFRESH_COOKIE, REFRESH_COOKIE_PATH } from './auth.constants.js';
 import { AuthService, type IssuedSession } from './auth.service.js';
 import {
+  AllowPendingMfaSetup,
   AllowPendingPasswordChange,
   CurrentAuth,
   Public,
@@ -17,12 +18,17 @@ const loginSchema = z.object({
   password: z.string().min(1).max(256),
 });
 
+const mfaLoginSchema = z.object({
+  desafio: z.string().min(1).max(2048),
+  codigo: z.string().regex(/^\d{6}$/),
+});
+
 const changePasswordSchema = z.object({
   actual: z.string().min(1).max(256),
   nueva: z.string().min(1).max(256),
 });
 
-function setRefreshCookie(res: Response, session: IssuedSession): void {
+export function setRefreshCookie(res: Response, session: IssuedSession): void {
   res.cookie(REFRESH_COOKIE, session.refreshToken, {
     httpOnly: true,
     secure: true,
@@ -32,13 +38,13 @@ function setRefreshCookie(res: Response, session: IssuedSession): void {
   });
 }
 
-function clearRefreshCookie(res: Response): void {
+export function clearRefreshCookie(res: Response): void {
   res.clearCookie(REFRESH_COOKIE, { httpOnly: true, secure: true, sameSite: 'strict', path: REFRESH_COOKIE_PATH });
 }
 
 /** The refresh token travels only in the HttpOnly cookie, never in the body. */
-function publicView({ accessToken, expiresIn, debeCambiarContrasena }: IssuedSession) {
-  return { accessToken, expiresIn, debeCambiarContrasena };
+function publicView({ accessToken, expiresIn, debeCambiarContrasena, configurar2fa }: IssuedSession) {
+  return { accessToken, expiresIn, debeCambiarContrasena, configurar2fa };
 }
 
 @Controller('auth')
@@ -54,7 +60,22 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const session = await this.auth.login(body.usuario, body.password, requestMeta(req));
+    const result = await this.auth.login(body.usuario, body.password, requestMeta(req));
+    if ('requiere2fa' in result) return result;
+    setRefreshCookie(res, result);
+    return publicView(result);
+  }
+
+  @Public()
+  @UseGuards(ThrottlerGuard)
+  @Post('login/2fa')
+  @HttpCode(200)
+  async loginWithMfa(
+    @Body({ schema: mfaLoginSchema }) body: z.infer<typeof mfaLoginSchema>,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const session = await this.auth.loginWithMfa(body.desafio, body.codigo, requestMeta(req));
     setRefreshCookie(res, session);
     return publicView(session);
   }
@@ -70,6 +91,7 @@ export class AuthController {
   }
 
   @AllowPendingPasswordChange()
+  @AllowPendingMfaSetup()
   @Post('logout')
   @HttpCode(204)
   async logout(@CurrentAuth() auth: AuthContext, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
@@ -78,6 +100,7 @@ export class AuthController {
   }
 
   @AllowPendingPasswordChange()
+  @AllowPendingMfaSetup()
   @Post('change-password')
   @HttpCode(204)
   async changePassword(

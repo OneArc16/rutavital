@@ -38,6 +38,11 @@ Every API route requires an access token unless marked `@Public()`.
 | `POST /auth/logout` | Closes the current session |
 | `POST /auth/change-password` | `{ actual, nueva }`; closes every session of the user |
 | `GET /auth/me` | Current user |
+| `POST /auth/login/2fa` | `{ desafio, codigo }` → session, when login answered `{ requiere2fa: true, desafio }` |
+| `POST /auth/2fa/setup` | Starts TOTP enrollment → `{ secret, otpauthUri }` |
+| `POST /auth/2fa/confirm` | `{ codigo }`; activates 2FA and closes every session |
+
+Two-factor (TOTP) is mandatory for `administrador` and for any role with `hc.firmar`. Until they enroll, login answers `configurar2fa: true` and only the enrollment, password-change and logout routes work. TOTP secrets are encrypted at rest with `TOTP_ENCRYPTION_KEY`; each code works once.
 
 Rules: access token 15 min; session closes after 60 min without authenticated requests and after 12 h regardless; 5 consecutive failures lock the account for 15 min with a generic error; login limited to `LOGIN_THROTTLE_LIMIT` attempts per IP per minute; reusing a rotated refresh token revokes the session. Session versions, revocations and inactivity windows live in Redis.
 

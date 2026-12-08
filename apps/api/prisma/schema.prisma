@@ -51,6 +51,11 @@ model Usuario {
   debeCambiarContrasena Boolean          @default(true) @map("debe_cambiar_contrasena")
   intentosFallidos      Int              @default(0) @map("intentos_fallidos")
   bloqueadoHasta        DateTime?        @map("bloqueado_hasta") @db.Timestamptz
+  /// TOTP seed sealed with AES-256-GCM (TOTP_ENCRYPTION_KEY); never stored in clear text.
+  totpSecretCifrado     String?          @map("totp_secret_cifrado")
+  totpActivo            Boolean          @default(false) @map("totp_activo")
+  /// Last accepted 30-second time step; codes at or before it are rejected (replay).
+  totpUltimoPaso        Int?             @map("totp_ultimo_paso")
   creadoEn              DateTime         @default(now()) @map("creado_en") @db.Timestamptz
   actualizadoEn         DateTime         @updatedAt @map("actualizado_en") @db.Timestamptz
   asignaciones          UsuarioRolSede[]
