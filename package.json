@@ -12,6 +12,7 @@
     "db:logs": "docker compose logs -f postgres",
     "db:generate": "pnpm --filter @rutavital/api exec prisma generate",
     "db:migrate": "pnpm --filter @rutavital/api exec prisma migrate dev",
+    "db:seed": "pnpm --filter @rutavital/api exec prisma db seed",
     "dev:api": "pnpm --filter @rutavital/api start:dev",
     "dev:web": "pnpm --filter @rutavital/web dev"
   }

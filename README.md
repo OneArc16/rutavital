@@ -17,6 +17,8 @@ cp .env.example .env      # then change POSTGRES_PASSWORD and DATABASE_URL
 pnpm install
 pnpm db:generate          # generates the Prisma client
 pnpm db:up                # starts PostgreSQL on 127.0.0.1:5433 and waits until healthy
+pnpm db:migrate           # applies migrations (run db:generate again after schema changes)
+pnpm db:seed              # default roles and permissions (idempotent)
 pnpm dev:api              # http://localhost:3000/health
 pnpm dev:web              # http://localhost:5173
 pnpm test                 # runs every workspace's tests

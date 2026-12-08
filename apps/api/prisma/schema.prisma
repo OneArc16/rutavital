@@ -1,7 +1,4 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
+// RutaVital schema. Domain names follow the project plan (Spanish, snake_case in the database).
 
 generator client {
   provider = "prisma-client"
@@ -10,4 +7,116 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+model Institucion {
+  id                  String   @id @default(uuid(7)) @db.Uuid
+  nit                 String   @unique
+  razonSocial         String   @map("razon_social")
+  codigoPrestadorReps String   @unique @map("codigo_prestador_reps")
+  logoRuta            String?  @map("logo_ruta")
+  creadoEn            DateTime @default(now()) @map("creado_en") @db.Timestamptz
+  actualizadoEn       DateTime @updatedAt @map("actualizado_en") @db.Timestamptz
+  sedes               Sede[]
+
+  @@map("institucion")
+}
+
+model Sede {
+  id                     String           @id @default(uuid(7)) @db.Uuid
+  institucionId          String           @map("institucion_id") @db.Uuid
+  nombre                 String
+  codigoHabilitacionReps String           @unique @map("codigo_habilitacion_reps")
+  // DIVIPOLA municipality code (5 digits); FK to the catalog arrives with T6.
+  municipioDivipola      String           @map("municipio_divipola") @db.Char(5)
+  activa                 Boolean          @default(true)
+  creadoEn               DateTime         @default(now()) @map("creado_en") @db.Timestamptz
+  actualizadoEn          DateTime         @updatedAt @map("actualizado_en") @db.Timestamptz
+  institucion            Institucion      @relation(fields: [institucionId], references: [id])
+  asignaciones           UsuarioRolSede[]
+
+  @@map("sede")
+}
+
+/// Users are never deleted, only deactivated (traceability of what they signed).
+model Usuario {
+  id                    String           @id @default(uuid(7)) @db.Uuid
+  usuario               String           @unique @db.Citext
+  email                 String           @unique @db.Citext
+  nombres               String
+  apellidos             String
+  passwordHash          String           @map("password_hash")
+  activo                Boolean          @default(true)
+  versionSesion         Int              @default(0) @map("version_sesion")
+  debeCambiarContrasena Boolean          @default(true) @map("debe_cambiar_contrasena")
+  intentosFallidos      Int              @default(0) @map("intentos_fallidos")
+  bloqueadoHasta        DateTime?        @map("bloqueado_hasta") @db.Timestamptz
+  creadoEn              DateTime         @default(now()) @map("creado_en") @db.Timestamptz
+  actualizadoEn         DateTime         @updatedAt @map("actualizado_en") @db.Timestamptz
+  asignaciones          UsuarioRolSede[]
+  sesiones              Sesion[]
+
+  @@map("usuario")
+}
+
+model Rol {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  codigo       String           @unique
+  nombre       String
+  permisos     RolPermiso[]
+  asignaciones UsuarioRolSede[]
+
+  @@map("rol")
+}
+
+model Permiso {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  codigo      String       @unique
+  descripcion String
+  roles       RolPermiso[]
+
+  @@map("permiso")
+}
+
+model RolPermiso {
+  rolId     String  @map("rol_id") @db.Uuid
+  permisoId String  @map("permiso_id") @db.Uuid
+  rol       Rol     @relation(fields: [rolId], references: [id])
+  permiso   Permiso @relation(fields: [permisoId], references: [id])
+
+  @@id([rolId, permisoId])
+  @@map("rol_permiso")
+}
+
+model UsuarioRolSede {
+  id        String  @id @default(uuid(7)) @db.Uuid
+  usuarioId String  @map("usuario_id") @db.Uuid
+  rolId     String  @map("rol_id") @db.Uuid
+  sedeId    String  @map("sede_id") @db.Uuid
+  usuario   Usuario @relation(fields: [usuarioId], references: [id])
+  rol       Rol     @relation(fields: [rolId], references: [id])
+  sede      Sede    @relation(fields: [sedeId], references: [id])
+
+  @@unique([usuarioId, rolId, sedeId])
+  @@index([sedeId])
+  @@map("usuario_rol_sede")
+}
+
+/// Server-side session; the refresh token is stored only as a hash.
+model Sesion {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  usuarioId        String    @map("usuario_id") @db.Uuid
+  refreshHash      String    @unique @map("refresh_hash")
+  ip               String?
+  userAgent        String?   @map("user_agent")
+  creada           DateTime  @default(now()) @db.Timestamptz
+  ultimaActividad  DateTime  @default(now()) @map("ultima_actividad") @db.Timestamptz
+  expira           DateTime  @db.Timestamptz
+  revocada         Boolean   @default(false)
+  revocadaEn       DateTime? @map("revocada_en") @db.Timestamptz
+  motivoRevocacion String?   @map("motivo_revocacion")
+  usuario          Usuario   @relation(fields: [usuarioId], references: [id])
+
+  @@index([usuarioId, revocada])
+  @@map("sesion")
 }
