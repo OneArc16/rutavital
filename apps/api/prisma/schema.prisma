@@ -105,18 +105,20 @@ model UsuarioRolSede {
 
 /// Server-side session; the refresh token is stored only as a hash.
 model Sesion {
-  id               String    @id @default(uuid(7)) @db.Uuid
-  usuarioId        String    @map("usuario_id") @db.Uuid
-  refreshHash      String    @unique @map("refresh_hash")
-  ip               String?
-  userAgent        String?   @map("user_agent")
-  creada           DateTime  @default(now()) @db.Timestamptz
-  ultimaActividad  DateTime  @default(now()) @map("ultima_actividad") @db.Timestamptz
-  expira           DateTime  @db.Timestamptz
-  revocada         Boolean   @default(false)
-  revocadaEn       DateTime? @map("revocada_en") @db.Timestamptz
-  motivoRevocacion String?   @map("motivo_revocacion")
-  usuario          Usuario   @relation(fields: [usuarioId], references: [id])
+  id                  String    @id @default(uuid(7)) @db.Uuid
+  usuarioId           String    @map("usuario_id") @db.Uuid
+  refreshHash         String    @unique @map("refresh_hash")
+  /// Hash of the previous (rotated) refresh token, to detect token reuse.
+  refreshHashAnterior String?   @unique @map("refresh_hash_anterior")
+  ip                  String?
+  userAgent           String?   @map("user_agent")
+  creada              DateTime  @default(now()) @db.Timestamptz
+  ultimaActividad     DateTime  @default(now()) @map("ultima_actividad") @db.Timestamptz
+  expira              DateTime  @db.Timestamptz
+  revocada            Boolean   @default(false)
+  revocadaEn          DateTime? @map("revocada_en") @db.Timestamptz
+  motivoRevocacion    String?   @map("motivo_revocacion")
+  usuario             Usuario   @relation(fields: [usuarioId], references: [id])
 
   @@index([usuarioId, revocada])
   @@map("sesion")

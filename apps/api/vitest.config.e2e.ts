@@ -16,6 +16,8 @@ export default defineConfig({
     fileParallelism: false,
     env: {
       DATABASE_URL: process.env.TEST_DATABASE_URL ?? '',
+      REDIS_URL: process.env.TEST_REDIS_URL ?? '',
+      LOGIN_THROTTLE_LIMIT: '10000',
     },
   },
 });

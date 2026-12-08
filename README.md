@@ -6,7 +6,7 @@ Electronic health record (HCE) for Colombia's RPMS route (Res. 3280 de 2018). Pr
 
 - `apps/api` — NestJS + Prisma 7 (PostgreSQL)
 - `apps/web` — React + Vite + TypeScript
-- PostgreSQL 17 runs in Docker (`docker-compose.yml`)
+- PostgreSQL 17 and Redis 7.4 run in Docker (`docker-compose.yml`)
 
 ## Getting started
 
@@ -16,7 +16,7 @@ Requires Node 24, pnpm 10 and Docker.
 cp .env.example .env      # then change POSTGRES_PASSWORD and DATABASE_URL
 pnpm install
 pnpm db:generate          # generates the Prisma client
-pnpm db:up                # starts PostgreSQL on 127.0.0.1:5433 and waits until healthy
+pnpm db:up                # starts PostgreSQL (127.0.0.1:5433) and Redis (127.0.0.1:6379)
 pnpm db:migrate           # applies migrations (run db:generate again after schema changes)
 pnpm db:seed              # default roles and permissions (idempotent)
 pnpm dev:api              # http://localhost:3000/health
@@ -26,6 +26,22 @@ pnpm test:e2e             # integration tests against PostgreSQL (needs db:up)
 ```
 
 Integration tests use a separate database (`TEST_DATABASE_URL`, must end in `_test`); the e2e setup creates it and applies migrations automatically.
+
+## Authentication
+
+Every API route requires an access token unless marked `@Public()`.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /auth/login` | `{ usuario, password }` → `{ accessToken, expiresIn, debeCambiarContrasena }` + `rv_refresh` cookie (HttpOnly, Secure, SameSite=Strict, Path=/auth) |
+| `POST /auth/refresh` | Rotates the refresh cookie and returns a new access token |
+| `POST /auth/logout` | Closes the current session |
+| `POST /auth/change-password` | `{ actual, nueva }`; closes every session of the user |
+| `GET /auth/me` | Current user |
+
+Rules: access token 15 min; session closes after 60 min without authenticated requests and after 12 h regardless; 5 consecutive failures lock the account for 15 min with a generic error; login limited to `LOGIN_THROTTLE_LIMIT` attempts per IP per minute; reusing a rotated refresh token revokes the session. Session versions, revocations and inactivity windows live in Redis.
+
+## Audit
 
 The `auditoria` table is append-only: a database trigger rejects `UPDATE`, `DELETE` and `TRUNCATE` for every role.
 
