@@ -538,23 +538,24 @@ enum ModalidadContrato {
 
 /// Contract with an EPS (plan "EPS, contratos y cápita"). Institution-level, linked to sedes.
 model Contrato {
-  id            String             @id @default(uuid(7)) @db.Uuid
-  epsCodigo     String             @map("eps_codigo")
-  numero        String
+  id               String             @id @default(uuid(7)) @db.Uuid
+  epsCodigo        String             @map("eps_codigo")
+  numero           String
   /// Código único de contrato, required on the electronic invoice (Res. 948 de 2026).
-  cucon         String
-  modalidad     ModalidadContrato
-  regimen       Regimen
-  fechaInicio   DateTime           @map("fecha_inicio") @db.Date
-  fechaFin      DateTime           @map("fecha_fin") @db.Date
-  valorMensual  Decimal?           @map("valor_mensual") @db.Decimal(16, 2)
-  activo        Boolean            @default(true)
-  creadoEn      DateTime           @default(now()) @map("creado_en") @db.Timestamptz
-  actualizadoEn DateTime           @updatedAt @map("actualizado_en") @db.Timestamptz
-  eps           CatalogoEps        @relation(fields: [epsCodigo], references: [codigo], onDelete: Restrict)
-  sedes         ContratoSede[]
-  servicios     ContratoServicio[]
-  admisiones    Admision[]
+  cucon            String
+  modalidad        ModalidadContrato
+  regimen          Regimen
+  fechaInicio      DateTime           @map("fecha_inicio") @db.Date
+  fechaFin         DateTime           @map("fecha_fin") @db.Date
+  valorMensual     Decimal?           @map("valor_mensual") @db.Decimal(16, 2)
+  activo           Boolean            @default(true)
+  creadoEn         DateTime           @default(now()) @map("creado_en") @db.Timestamptz
+  actualizadoEn    DateTime           @updatedAt @map("actualizado_en") @db.Timestamptz
+  eps              CatalogoEps        @relation(fields: [epsCodigo], references: [codigo], onDelete: Restrict)
+  sedes            ContratoSede[]
+  servicios        ContratoServicio[]
+  admisiones       Admision[]
+  carguesPoblacion CarguePoblacion[]
 
   @@unique([epsCodigo, numero])
   @@index([epsCodigo, regimen, fechaInicio, fechaFin])
@@ -734,4 +735,42 @@ model CierreCaja {
   @@unique([usuarioId, sedeId, fecha])
   @@index([sedeId, fecha])
   @@map("cierre_caja")
+}
+
+/// Monthly capitation population sent by the EPS for a contract (one load per contract and month).
+model CarguePoblacion {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  contratoId     String              @map("contrato_id") @db.Uuid
+  /// AAAA-MM
+  periodo        String              @db.Char(7)
+  archivo        String
+  totalRegistros Int                 @map("total_registros")
+  altas          Int
+  bajas          Int
+  cargadoPorId   String              @map("cargado_por_id") @db.Uuid
+  creadoEn       DateTime            @default(now()) @map("creado_en") @db.Timestamptz
+  contrato       Contrato            @relation(fields: [contratoId], references: [id], onDelete: Restrict)
+  afiliados      PoblacionAsignada[]
+
+  @@unique([contratoId, periodo])
+  @@map("cargue_poblacion")
+}
+
+/// One affiliate of a monthly load. Contract and period are repeated for the admission lookup.
+model PoblacionAsignada {
+  id              BigInt          @id @default(autoincrement())
+  cargueId        String          @map("cargue_id") @db.Uuid
+  contratoId      String          @map("contrato_id") @db.Uuid
+  periodo         String          @db.Char(7)
+  tipoDoc         String          @map("tipo_doc")
+  numDoc          String          @map("num_doc")
+  nombres         String?
+  fechaNacimiento DateTime?       @map("fecha_nacimiento") @db.Date
+  sexo            String?
+  municipio       String?         @db.Char(5)
+  cargue          CarguePoblacion @relation(fields: [cargueId], references: [id], onDelete: Restrict)
+
+  @@unique([cargueId, tipoDoc, numDoc])
+  @@index([tipoDoc, numDoc, periodo])
+  @@map("poblacion_asignada")
 }

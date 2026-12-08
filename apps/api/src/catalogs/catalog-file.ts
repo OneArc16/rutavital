@@ -18,7 +18,7 @@ export interface RowError {
 }
 
 /** "Código Habilitación" → "codigo_habilitacion". */
-function normalizeHeader(header: string): string {
+export function normalizeHeader(header: string): string {
   return header
     .replace(/^﻿/, '')
     .normalize('NFD')
