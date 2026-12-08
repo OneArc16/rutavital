@@ -67,14 +67,31 @@ const pacienteBase = z.object({
   direccion: z.string().trim().max(200).optional(),
 });
 
-function reglasEps(p: { regimen?: string; epsCodigo?: string }, ctx: z.RefinementCtx) {
-  if (p.regimen && p.regimen !== 'no_asegurado' && !p.epsCodigo) {
-    ctx.addIssue({ code: 'custom', path: ['epsCodigo'], message: MENSAJES_PACIENTE.epsObligatoria });
-  }
-}
-
 export function esMenorDeEdad(fechaNacimiento: string, en: string = hoyEnBogota()): boolean {
   return edadEnAnios(fechaNacimiento, en) < MAYORIA_DE_EDAD;
+}
+
+export interface ReglaIncumplida {
+  campo: 'epsCodigo' | 'acompanantes';
+  mensaje: string;
+}
+
+/**
+ * Rules that depend on the patient's whole state, so they are checked on the
+ * final record: at registration and again after every correction.
+ */
+export function reglasPaciente(
+  p: { regimen: string; epsCodigo?: string | null; fechaNacimiento: string },
+  acompanantesActivos: number,
+): ReglaIncumplida[] {
+  const fallas: ReglaIncumplida[] = [];
+  if (p.regimen !== 'no_asegurado' && !p.epsCodigo) {
+    fallas.push({ campo: 'epsCodigo', mensaje: MENSAJES_PACIENTE.epsObligatoria });
+  }
+  if (esFechaValida(p.fechaNacimiento) && esMenorDeEdad(p.fechaNacimiento) && acompanantesActivos === 0) {
+    fallas.push({ campo: 'acompanantes', mensaje: MENSAJES_PACIENTE.acompananteObligatorio });
+  }
+  return fallas;
 }
 
 export const crearPacienteSchema = pacienteBase
@@ -83,14 +100,26 @@ export const crearPacienteSchema = pacienteBase
     acompanantes: z.array(acompananteSchema).max(5).default([]),
   })
   .superRefine((p, ctx) => {
-    reglasEps(p, ctx);
-    if (esFechaValida(p.fechaNacimiento) && esMenorDeEdad(p.fechaNacimiento) && p.acompanantes.length === 0) {
-      ctx.addIssue({ code: 'custom', path: ['acompanantes'], message: MENSAJES_PACIENTE.acompananteObligatorio });
+    for (const falla of reglasPaciente(p, p.acompanantes.length)) {
+      ctx.addIssue({ code: 'custom', path: [falla.campo], message: falla.mensaje });
     }
   });
 
-/** Admissions update contact, EPS and regime; any administrative field may be corrected. */
-export const actualizarPacienteSchema = pacienteBase.partial().superRefine(reglasEps);
+/**
+ * Admissions update contact, EPS and regime; any administrative field may be
+ * corrected, and optional ones cleared with null. The API re-checks
+ * `reglasPaciente` on the resulting record.
+ */
+export const actualizarPacienteSchema = pacienteBase
+  .extend({
+    epsCodigo: pacienteBase.shape.epsCodigo.nullable(),
+    identidadGenero: pacienteBase.shape.identidadGenero.nullable(),
+    telefono: pacienteBase.shape.telefono.nullable(),
+    email: pacienteBase.shape.email.nullable(),
+    direccion: pacienteBase.shape.direccion.nullable(),
+  })
+  .partial()
+  .refine((p) => Object.keys(p).length > 0, 'No hay cambios.');
 
 export type CrearPaciente = z.infer<typeof crearPacienteSchema>;
 export type ActualizarPaciente = z.infer<typeof actualizarPacienteSchema>;

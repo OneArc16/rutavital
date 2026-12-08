@@ -28,6 +28,20 @@ pnpm test:e2e             # integration tests against PostgreSQL (needs db:up)
 
 Integration tests use a separate database (`TEST_DATABASE_URL`, must end in `_test`); the e2e setup creates it and applies migrations automatically.
 
+## Patients
+
+Patients belong to the institution (not to a sede); every action is audited with the active sede.
+
+| Endpoint | Permission | Purpose |
+| --- | --- | --- |
+| `POST /pacientes` | `paciente.crear` | Register (unique document type + number; companion required under 18; data-processing authorization required) |
+| `GET /pacientes?tipoDoc=CC&numDoc=…` | `paciente.leer` | Admissions search |
+| `PATCH /pacientes/:id` | `paciente.editar` | Correct or update fields (`null` clears optional ones) |
+| `POST /pacientes/:id/acompanantes` | `paciente.editar` | Add a companion |
+| `PATCH /pacientes/:id/acompanantes/:acompananteId/desactivar` | `paciente.editar` | Deactivate a companion (never the last one of a minor) |
+
+Validation lives in `packages/shared` (`@rutavital/shared`) and is the same in the web app and the API. Build it with `pnpm --filter @rutavital/shared build` (the API's `build` and `start:dev` do it for you).
+
 ## Official catalogs
 
 CIE-10, CUPS, DIVIPOLA, EPS, document types and occupations live in `catalogo_*` tables and are loaded from official files, never from code:

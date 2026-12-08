@@ -19,7 +19,9 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
-    "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
+    "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
+    "prebuild": "pnpm --filter @rutavital/shared build",
+    "prestart:dev": "pnpm --filter @rutavital/shared build"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
@@ -30,6 +32,7 @@
     "@nestjs/throttler": "6.8.0",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "@rutavital/shared": "workspace:*",
     "argon2": "0.45.2",
     "cookie-parser": "1.4.7",
     "ioredis": "6.1.1",

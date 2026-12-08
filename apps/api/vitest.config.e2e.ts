@@ -6,7 +6,11 @@ const rootEnv = resolve(import.meta.dirname, '../../.env');
 if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
 export default defineConfig({
-  resolve: { tsconfigPaths: true },
+  resolve: {
+    tsconfigPaths: true,
+    // Tests read the shared package from source; builds use its compiled dist.
+    alias: { '@rutavital/shared': new URL('../../packages/shared/src/index.ts', import.meta.url).pathname },
+  },
   test: {
     globals: true,
     root: './',
