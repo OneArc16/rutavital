@@ -51,6 +51,12 @@ export class AuthGuard implements CanActivate {
       throw new ForbiddenException(MESSAGES.passwordChangeRequired);
     }
 
+    // A token obtained by a background refresh must not revive an idle session.
+    if (!(await this.store.isActive(claims.sid))) {
+      await this.sessions.revokeOne(claims.sid, 'inactividad');
+      throw new UnauthorizedException(MESSAGES.sessionExpired);
+    }
+
     await this.store.touch(claims.sid);
     req.auth = { usuarioId: claims.sub, sesionId: claims.sid };
     return true;

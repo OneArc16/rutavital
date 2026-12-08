@@ -176,6 +176,23 @@ describe('authentication and sessions (S4)', () => {
       expect(ttl).toBeLessThanOrEqual(3600);
     });
 
+    it('an access token obtained by refresh cannot revive an idle session', async () => {
+      const user = await createUser(ctx.prisma);
+      const first = await login(user.usuario, user.password);
+      const refreshed = await http().post('/auth/refresh').set('Cookie', refreshCookie(first.headers['set-cookie']));
+      const [sesion] = await ctx.prisma.sesion.findMany({ where: { usuarioId: user.id } });
+      await ctx.redis.del(`rv:sesion:${sesion.id}:activa`);
+
+      const me = await http().get('/auth/me').set('Authorization', `Bearer ${refreshed.body.accessToken}`);
+      expect(me.status).toBe(401);
+      const after = await ctx.prisma.sesion.findUniqueOrThrow({ where: { id: sesion.id } });
+      expect(after.revocada).toBe(true);
+      expect(after.motivoRevocacion).toBe('inactividad');
+      expect(
+        (await http().post('/auth/refresh').set('Cookie', refreshCookie(refreshed.headers['set-cookie']))).status,
+      ).toBe(401);
+    });
+
     it('caps the session at 12 hours even with activity', async () => {
       const user = await createUser(ctx.prisma);
       const res = await login(user.usuario, user.password);
