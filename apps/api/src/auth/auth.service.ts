@@ -21,7 +21,7 @@ import {
   REFRESH_REUSE_GRACE_MS,
 } from './auth.constants.js';
 import { MfaService } from './mfa.service.js';
-import { validatePassword } from './password-policy.js';
+import { validatePassword } from '@rutavital/shared';
 import { SessionService, type RequestMeta } from './session.service.js';
 import { SessionStore } from './session-store.js';
 import { generateRefreshToken, hashToken, type AccessTokenClaims, type MfaChallengeClaims } from './tokens.js';
