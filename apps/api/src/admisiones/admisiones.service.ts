@@ -2,8 +2,11 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { cursoDeVida, hoyEnBogota, type EstadoAdmision, type TipoAtencion } from '@rutavital/shared';
 import { AuditService } from '../audit/audit.service.js';
 import type { RequestMeta } from '../auth/session.service.js';
-import type { Prisma, Regimen } from '../generated/prisma/client.js';
+import type { Prisma, RangoIngreso, Regimen, TipoAfiliado } from '../generated/prisma/client.js';
 import { ContratosService } from '../contratos/contratos.service.js';
+import { ExencionesService } from '../tarifas/exenciones.service.js';
+import { liquidarCuota } from '../tarifas/liquidacion.js';
+import { TarifasService } from '../tarifas/tarifas.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProfesionalesService } from './profesionales.service.js';
 
@@ -40,9 +43,10 @@ function apellidoNombre(p: { apellidos: string; nombres: string }) {
 }
 
 export function vistaAdmision(a: AdmisionCompleta) {
-  const { paciente, profesional, fechaAtencion, ...resto } = a;
+  const { paciente, profesional, fechaAtencion, cobroValor, ...resto } = a;
   return {
     ...resto,
+    cobroValor: cobroValor === null ? null : Number(cobroValor),
     fechaAtencion: fecha(fechaAtencion),
     paciente: { ...paciente, fechaNacimiento: fecha(paciente.fechaNacimiento) },
     profesional: profesional
@@ -68,6 +72,8 @@ export class AdmisionesService {
     private readonly prisma: PrismaService,
     private readonly profesionales: ProfesionalesService,
     private readonly contratos: ContratosService,
+    private readonly tarifas: TarifasService,
+    private readonly exenciones: ExencionesService,
     private readonly audit: AuditService,
   ) {}
 
@@ -78,6 +84,20 @@ export class AdmisionesService {
       return tx.paciente.findUniqueOrThrow({ where: { id: a.pacienteId }, select: { epsCodigo: true, regimen: true } });
     });
     return this.contratos.vigentes(paciente.epsCodigo, paciente.regimen, actor.sedeId, fechaAtencion);
+  }
+
+  /** Cuota moderadora of the activation day; never blocks the attention (pending instead). */
+  private async liquidar(
+    tipoAtencion: TipoAtencion,
+    p: { regimen: Regimen; tipoAfiliado: TipoAfiliado | null; rangoIngreso: RangoIngreso | null },
+    fechaAtencion: string,
+  ) {
+    const exencion = await this.exenciones.aplicable(p.regimen, tipoAtencion, fechaAtencion);
+    const valorTarifa =
+      p.regimen === 'contributivo' && p.tipoAfiliado && p.rangoIngreso
+        ? await this.tarifas.valorVigente(p.regimen, p.tipoAfiliado, p.rangoIngreso, 'cuota_moderadora', fechaAtencion)
+        : null;
+    return liquidarCuota({ tipoAtencion, regimen: p.regimen, tipoAfiliado: p.tipoAfiliado, rango: p.rangoIngreso, exencion, valorTarifa });
   }
 
   /**
@@ -138,12 +158,13 @@ export class AdmisionesService {
       const actual = await this.buscar(tx, id);
       const paciente = await tx.paciente.findUniqueOrThrow({
         where: { id: actual.pacienteId },
-        select: { fechaNacimiento: true, sexoBiologico: true, epsCodigo: true, regimen: true },
+        select: { fechaNacimiento: true, sexoBiologico: true, epsCodigo: true, regimen: true, tipoAfiliado: true, rangoIngreso: true },
       });
       if (dto.tipoAtencion === 'materno_perinatal' && paciente.sexoBiologico === 'H') {
         throw new BadRequestException(MENSAJES_ADMISION.maternoHombre);
       }
       const contrato = await this.elegirContrato(paciente.epsCodigo, paciente.regimen, dto.fechaAtencion, dto.contratoId, actor);
+      const cobro = await this.liquidar(dto.tipoAtencion, paciente, dto.fechaAtencion);
       const cambios = {
         tipoAtencion: dto.tipoAtencion,
         profesionalId: dto.profesionalId,
@@ -156,6 +177,15 @@ export class AdmisionesService {
         contratoId: contrato?.id ?? null,
         cucon: contrato?.cucon ?? null,
         modalidadContrato: contrato?.modalidad ?? null,
+        // Settlement of this day: later tariff changes never alter it.
+        tipoAfiliado: paciente.tipoAfiliado,
+        rangoIngreso: paciente.rangoIngreso,
+        cobroConcepto: cobro.concepto,
+        cobroValor: cobro.valor,
+        cobroExonerado: cobro.exonerado,
+        cobroPendiente: cobro.pendiente,
+        cobroMotivo: cobro.motivo,
+        exencionId: cobro.exencionId,
         activadaPorId: actor.usuarioId,
         activadaEn: new Date(),
       };

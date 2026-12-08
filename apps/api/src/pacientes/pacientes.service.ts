@@ -69,6 +69,8 @@ function editable(p: PacienteCompleto): Record<string, unknown> {
     sexoBiologico: p.sexoBiologico,
     identidadGenero: p.identidadGenero,
     regimen: p.regimen,
+    tipoAfiliado: p.tipoAfiliado,
+    rangoIngreso: p.rangoIngreso,
     epsCodigo: p.epsCodigo,
     etnia: p.etnia,
     discapacidad: p.discapacidad,

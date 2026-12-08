@@ -81,6 +81,10 @@ Admissions are per sede (Row Level Security on `sede_id`; all queries go through
 
 Permission `tarifas.editar`; every change is audited. `PUT /tarifas/uvb/:anio` stores the year's UVB and its norm. `POST /tarifas`, `GET /tarifas?anio=`, `PATCH /tarifas/:id` manage rows per year, regime, affiliate type, income range and concept (`cuota_moderadora`, `copago`), with the value in UVB or in pesos and caps per event and per year; `valorCalculado` is pesos, or UVB × UVB rounded to the nearest hundred. `POST /tarifas/vigencias/:anio/siguiente` copies a year into the next one from 1 January. `GET /tarifas/estado` warns from 1 December when next year is missing.
 
+`POST /exenciones`, `GET /exenciones`, `PATCH /exenciones/:id` (`tarifas.editar`): exemptions by decree or program with norm, reason, validity and optional scope by regime and attention type.
+
+**Settlement at activation.** The admission stores, for that day, the patient's affiliate type and income range and the cuota moderadora: PyM and maternal routes, exemptions in force, subsidized, special and exception regimes pay nothing; the contributory regime pays its range's tariff; uninsured patients are private (the service is charged later). Missing tariff or patient data never blocks the attention: the settlement is marked pending with the reason. Patients carry `tipoAfiliado` (cotizante, beneficiario) and `rangoIngreso` (A, B, C).
+
 Supports live in object storage (bucket `S3_BUCKET`), never in the database; rows are per sede (RLS) and immutable for the API. The plan named MinIO, whose images are no longer published; any S3-compatible server works.
 
 ## Patients

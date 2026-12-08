@@ -4,6 +4,8 @@ import {
   ESTADOS_ADMISION,
   ETNIA,
   IDENTIDAD_GENERO,
+  RANGO_INGRESO,
+  TIPO_AFILIADO,
   REGIMEN,
   SEXO_BIOLOGICO,
   TIPOS_ATENCION,
@@ -15,6 +17,8 @@ import {
   EstadoAdmision,
   Etnia,
   IdentidadGenero,
+  RangoIngreso,
+  TipoAfiliado,
   Regimen,
   SexoBiologico,
   TipoAtencion,
@@ -40,6 +44,8 @@ describe('admission vocabularies match the database enums', () => {
     ['estado_admision', ESTADOS_ADMISION, EstadoAdmision],
     ['tipo_atencion', TIPOS_ATENCION, TipoAtencion],
     ['curso_vida', CURSOS_VIDA, CursoVida],
+    ['tipo_afiliado', TIPO_AFILIADO, TipoAfiliado],
+    ['rango_ingreso', RANGO_INGRESO, RangoIngreso],
   ])('%s', (_name, shared, db) => {
     expect([...shared].sort()).toEqual(Object.values(db).sort());
   });

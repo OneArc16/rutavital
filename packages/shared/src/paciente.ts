@@ -17,6 +17,9 @@ export const DISCAPACIDAD = [
   'multiple',
 ] as const;
 export const ZONA = ['U', 'R'] as const;
+/** Needed to compute the cuota moderadora in the contributory regime. */
+export const TIPO_AFILIADO = ['cotizante', 'beneficiario'] as const;
+export const RANGO_INGRESO = ['A', 'B', 'C'] as const;
 
 export const MAYORIA_DE_EDAD = 18;
 
@@ -57,6 +60,8 @@ const pacienteBase = z.object({
   sexoBiologico: z.enum(SEXO_BIOLOGICO),
   identidadGenero: z.enum(IDENTIDAD_GENERO).optional(),
   regimen: z.enum(REGIMEN),
+  tipoAfiliado: z.enum(TIPO_AFILIADO).optional(),
+  rangoIngreso: z.enum(RANGO_INGRESO).optional(),
   epsCodigo: z.string().trim().toUpperCase().min(1).optional(),
   etnia: z.enum(ETNIA),
   discapacidad: z.enum(DISCAPACIDAD),
@@ -113,6 +118,8 @@ export const crearPacienteSchema = pacienteBase
 export const actualizarPacienteSchema = pacienteBase
   .extend({
     epsCodigo: pacienteBase.shape.epsCodigo.nullable(),
+    tipoAfiliado: pacienteBase.shape.tipoAfiliado.nullable(),
+    rangoIngreso: pacienteBase.shape.rangoIngreso.nullable(),
     identidadGenero: pacienteBase.shape.identidadGenero.nullable(),
     telefono: pacienteBase.shape.telefono.nullable(),
     email: pacienteBase.shape.email.nullable(),

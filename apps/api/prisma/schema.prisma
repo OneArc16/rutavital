@@ -347,6 +347,9 @@ model Paciente {
   sexoBiologico       SexoBiologico         @map("sexo_biologico")
   identidadGenero     IdentidadGenero?      @map("identidad_genero")
   regimen             Regimen
+  /// Needed to compute the cuota moderadora (contributory regime).
+  tipoAfiliado        TipoAfiliado?         @map("tipo_afiliado")
+  rangoIngreso        RangoIngreso?         @map("rango_ingreso")
   epsCodigo           String?               @map("eps_codigo")
   etnia               Etnia
   discapacidad        Discapacidad
@@ -464,6 +467,15 @@ model Admision {
   contratoId         String?            @map("contrato_id") @db.Uuid
   cucon              String?
   modalidadContrato  ModalidadContrato? @map("modalidad_contrato")
+  /// Settlement of the activation day (plan: "la admisión guarda el valor que se aplicó ese día").
+  tipoAfiliado       TipoAfiliado?      @map("tipo_afiliado")
+  rangoIngreso       RangoIngreso?      @map("rango_ingreso")
+  cobroConcepto      ConceptoCobro?     @map("cobro_concepto")
+  cobroValor         Decimal?           @map("cobro_valor") @db.Decimal(14, 2)
+  cobroExonerado     Boolean            @default(false) @map("cobro_exonerado")
+  cobroPendiente     Boolean            @default(false) @map("cobro_pendiente")
+  cobroMotivo        String?            @map("cobro_motivo")
+  exencionId         String?            @map("exencion_id") @db.Uuid
   motivoAnulacion    String?            @map("motivo_anulacion")
   registradaPorId    String             @map("registrada_por_id") @db.Uuid
   registradaEn       DateTime           @default(now()) @map("registrada_en") @db.Timestamptz
@@ -478,6 +490,7 @@ model Admision {
   profesional        Profesional?       @relation(fields: [profesionalId], references: [id], onDelete: Restrict)
   soportes           SoporteAdmision[]
   contrato           Contrato?          @relation(fields: [contratoId], references: [id], onDelete: Restrict)
+  exencion           Exencion?          @relation(fields: [exencionId], references: [id], onDelete: Restrict)
 
   @@index([sedeId, fechaAtencion, estado])
   @@index([profesionalId, fechaAtencion])
@@ -644,6 +657,8 @@ model Exencion {
   activo        Boolean       @default(true)
   creadoEn      DateTime      @default(now()) @map("creado_en") @db.Timestamptz
   actualizadoEn DateTime      @updatedAt @map("actualizado_en") @db.Timestamptz
+
+  admisiones Admision[]
 
   @@index([vigenciaDesde, vigenciaHasta])
   @@map("exencion")

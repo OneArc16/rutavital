@@ -162,6 +162,16 @@ export class TarifasService {
     return { anioSiguiente, cargado, aviso: diciembre && !cargado ? MENSAJES_TARIFA.aviso(anioSiguiente) : null };
   }
 
+  /** Value in pesos of the tariff in force on a date, or null when none is loaded. */
+  async valorVigente(regimen: Regimen, tipoAfiliado: TipoAfiliado, rango: RangoIngreso, concepto: ConceptoCobro, fecha: string) {
+    const dia = new Date(`${fecha}T00:00:00Z`);
+    const t = await this.prisma.tarifaModeradora.findFirst({
+      where: { regimen, tipoAfiliado, rango, concepto, vigenciaDesde: { lte: dia }, vigenciaHasta: { gte: dia } },
+    });
+    if (!t) return null;
+    return valorEnPesos(num(t.valorUvb), num(t.valorPesos), await this.uvbDe(t.anio));
+  }
+
   async uvbDe(anio: number): Promise<number | null> {
     const fila = await this.prisma.uvb.findUnique({ where: { anio } });
     return fila ? Number(fila.valor) : null;
