@@ -1,7 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { RequirePermissions } from '../src/access/permissions.guard.js';
+import { RequireAnyPermission, RequirePermissions } from '../src/access/permissions.guard.js';
 import { CurrentAuth, type AuthContext } from '../src/auth/decorators.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { assertLeastPrivilege, createPrismaAdapter } from '../src/prisma/prisma.service.js';
@@ -20,6 +20,29 @@ class ProbeController {
   admin() {
     return { ok: true };
   }
+
+  @RequireAnyPermission('hc.leer', 'paciente.crear')
+  @Get('cualquiera')
+  cualquiera() {
+    return { ok: true };
+  }
+
+  @RequireAnyPermission('usuario.crear', 'rol.gestionar')
+  @Get('cualquiera-admin')
+  cualquieraAdmin() {
+    return { ok: true };
+  }
+}
+
+/** Misconfiguration: both forms on one route must fail closed. */
+@RequirePermissions('hc.leer')
+@Controller('test-access-ambos')
+class AmbosController {
+  @RequireAnyPermission('hc.leer')
+  @Get()
+  ambos() {
+    return { ok: true };
+  }
 }
 
 describe('access control (S1, S2)', () => {
@@ -27,7 +50,7 @@ describe('access control (S1, S2)', () => {
   let http: () => ReturnType<typeof request>;
 
   beforeAll(async () => {
-    ctx = await createTestApp({ controllers: [ProbeController] });
+    ctx = await createTestApp({ controllers: [ProbeController, AmbosController] });
     http = () => request(ctx.app.getHttpServer() as App);
   });
 
@@ -187,6 +210,22 @@ describe('access control (S1, S2)', () => {
     it('requires every listed permission', async () => {
       const { auth, sedes } = await tokenFor(['auditor_medico']);
       expect((await http().get('/test-access/admin').set('Authorization', auth).set('x-sede-id', sedes[0])).status).toBe(403);
+    });
+
+    it('accepts any one of the listed permissions when the route asks for any', async () => {
+      const auditor = await tokenFor(['auditor_medico']);
+      const admisionista = await tokenFor(['admisionista']);
+      expect((await http().get('/test-access/cualquiera').set('Authorization', auditor.auth).set('x-sede-id', auditor.sedes[0])).status).toBe(200);
+      expect(
+        (await http().get('/test-access/cualquiera').set('Authorization', admisionista.auth).set('x-sede-id', admisionista.sedes[0])).status,
+      ).toBe(200);
+      const denied = await http().get('/test-access/cualquiera-admin').set('Authorization', auditor.auth).set('x-sede-id', auditor.sedes[0]);
+      expect(denied.status).toBe(403);
+    });
+
+    it('fails closed when a route declares both forms', async () => {
+      const auditor = await tokenFor(['auditor_medico']);
+      expect((await http().get('/test-access-ambos').set('Authorization', auditor.auth).set('x-sede-id', auditor.sedes[0])).status).toBe(403);
     });
 
     it('lists the user sedes with roles and permissions', async () => {

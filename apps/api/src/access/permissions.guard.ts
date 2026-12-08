@@ -13,10 +13,14 @@ import { AccessService } from './access.service.js';
 import type { Permission } from './role-permissions.js';
 
 export const REQUIRED_PERMISSIONS = 'access:requiredPermissions';
+export const ANY_PERMISSION = 'access:anyPermission';
 export const SEDE_HEADER = 'x-sede-id';
 
 /** The route requires every listed permission in the active sede (header `x-sede-id`). */
 export const RequirePermissions = (...permisos: Permission[]) => SetMetadata(REQUIRED_PERMISSIONS, permisos);
+
+/** The route requires at least one of the listed permissions in the active sede. */
+export const RequireAnyPermission = (...permisos: Permission[]) => SetMetadata(ANY_PERMISSION, permisos);
 
 export const ACCESS_MESSAGES = {
   sedeRequired: 'Seleccione una sede.',
@@ -38,14 +42,14 @@ export class PermissionsGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const required = this.reflector.getAllAndOverride<Permission[] | undefined>(REQUIRED_PERMISSIONS, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
-    if (!required || required.length === 0) return true;
+    const targets = [context.getHandler(), context.getClass()];
+    const todos = this.reflector.getAllAndOverride<Permission[] | undefined>(REQUIRED_PERMISSIONS, targets) ?? [];
+    const alguno = this.reflector.getAllAndOverride<Permission[] | undefined>(ANY_PERMISSION, targets) ?? [];
+    if (todos.length === 0 && alguno.length === 0) return true;
 
     const req = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    if (!req.auth) throw new ForbiddenException(ACCESS_MESSAGES.permissionDenied);
+    // Both forms on one route is a misconfiguration: refuse instead of guessing which one wins.
+    if (!req.auth || (todos.length > 0 && alguno.length > 0)) throw new ForbiddenException(ACCESS_MESSAGES.permissionDenied);
 
     const parsed = sedeIdSchema.safeParse(req.headers[SEDE_HEADER]);
     if (!parsed.success) throw new BadRequestException(ACCESS_MESSAGES.sedeRequired);
@@ -53,7 +57,8 @@ export class PermissionsGuard implements CanActivate {
 
     const permisos = await this.access.permissionsIn(req.auth.usuarioId, sedeId);
     if (permisos === null) throw new ForbiddenException(ACCESS_MESSAGES.sedeDenied);
-    if (!required.every((p) => permisos.has(p))) throw new ForbiddenException(ACCESS_MESSAGES.permissionDenied);
+    const permitido = todos.length > 0 ? todos.every((p) => permisos.has(p)) : alguno.some((p) => permisos.has(p));
+    if (!permitido) throw new ForbiddenException(ACCESS_MESSAGES.permissionDenied);
 
     req.auth.sedeId = sedeId;
     req.auth.permisos = permisos;
