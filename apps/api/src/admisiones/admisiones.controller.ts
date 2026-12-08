@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
 import { esFechaValida, TIPOS_ATENCION } from '@rutavital/shared';
 import type { Request } from 'express';
 import { z } from 'zod';
@@ -13,7 +13,10 @@ const activarSchema = z.object({
   profesionalId: z.uuid(),
   fechaAtencion: z.string().refine(esFechaValida, 'Fecha inválida (use AAAA-MM-DD).'),
   numeroAutorizacion: z.string().trim().min(1).max(50).optional(),
+  contratoId: z.uuid().optional(),
 });
+
+const contratosSchema = z.object({ fechaAtencion: z.string().refine(esFechaValida, 'Fecha inválida (use AAAA-MM-DD).') });
 
 const anularSchema = z.object({ motivo: z.string().trim().min(5).max(300) });
 
@@ -37,6 +40,17 @@ export class AdmisionesController {
   @Get(':id')
   obtener(@Param('id', ParseUUIDPipe) id: string, @CurrentAuth() auth: AuthContext, @Req() req: Request) {
     return this.admisiones.obtener(id, actor(auth, req));
+  }
+
+  /** Contracts in force for the patient's EPS and regime in this sede (activation choices). */
+  @Get(':id/contratos')
+  contratos(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query({ schema: contratosSchema }) q: z.infer<typeof contratosSchema>,
+    @CurrentAuth() auth: AuthContext,
+    @Req() req: Request,
+  ) {
+    return this.admisiones.contratosCandidatos(id, q.fechaAtencion, actor(auth, req));
   }
 
   /** Life course and EPS/regime snapshot are computed here, never sent by the client. */

@@ -73,6 +73,10 @@ Admissions are per sede (Row Level Security on `sede_id`; all queries go through
 | `GET /admisiones/:id/soportes` | `admision.gestionar` or `hc.leer` | List with SHA-256 |
 | `GET /admisiones/:id/soportes/:soporteId/archivo` | `admision.gestionar` or `hc.leer` | Download; refused (409) if the stored file no longer matches its SHA-256 |
 
+### EPS contracts
+
+`POST /contratos`, `GET /contratos`, `PATCH /contratos/:id` (permission `contrato.gestionar`, only for sedes the administrator manages): EPS, number, CUCON, modality (`capita`, `evento`, `pgp`), regime, validity, monthly value, sedes and covered CUPS. At activation, `GET /admisiones/:id/contratos?fechaAtencion=` lists the contracts in force for the patient's EPS and regime in the sede: one is taken automatically, several require `contratoId`, none means no contract (particular). The admission keeps a snapshot of the contract, its CUCON and modality.
+
 Supports live in object storage (bucket `S3_BUCKET`), never in the database; rows are per sede (RLS) and immutable for the API. The plan named MinIO, whose images are no longer published; any S3-compatible server works.
 
 ## Patients

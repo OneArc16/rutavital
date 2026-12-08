@@ -2,7 +2,8 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { cursoDeVida, hoyEnBogota, type EstadoAdmision, type TipoAtencion } from '@rutavital/shared';
 import { AuditService } from '../audit/audit.service.js';
 import type { RequestMeta } from '../auth/session.service.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { Prisma, Regimen } from '../generated/prisma/client.js';
+import { ContratosService } from '../contratos/contratos.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProfesionalesService } from './profesionales.service.js';
 
@@ -19,6 +20,8 @@ export const MENSAJES_ADMISION = {
   fechaPasada: 'La fecha de atención no puede ser anterior a hoy.',
   maternoHombre: 'La ruta materno perinatal no aplica a pacientes de sexo biológico hombre.',
   sinRegistroProfesional: 'Su usuario no está registrado como profesional.',
+  variosContratos: 'Hay varios contratos vigentes para esta EPS, régimen y sede; elija uno.',
+  contratoNoAplica: 'El contrato no está vigente para esta admisión.',
 } as const;
 
 const INCLUDE = {
@@ -64,8 +67,39 @@ export class AdmisionesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly profesionales: ProfesionalesService,
+    private readonly contratos: ContratosService,
     private readonly audit: AuditService,
   ) {}
+
+  /** Contracts in force that may pay for this admission on the given date (activation choices). */
+  async contratosCandidatos(id: string, fechaAtencion: string, actor: Actor) {
+    const paciente = await this.prisma.withSede(actor.sedeId, async (tx) => {
+      const a = await this.buscar(tx, id);
+      return tx.paciente.findUniqueOrThrow({ where: { id: a.pacienteId }, select: { epsCodigo: true, regimen: true } });
+    });
+    return this.contratos.vigentes(paciente.epsCodigo, paciente.regimen, actor.sedeId, fechaAtencion);
+  }
+
+  /**
+   * One contract in force → taken; several → the clerk must choose one of them;
+   * none → no contract (particular). The CUPS is unknown at activation.
+   */
+  private async elegirContrato(
+    epsCodigo: string | null,
+    regimen: Regimen,
+    fechaAtencion: string,
+    contratoId: string | undefined,
+    actor: Actor,
+  ) {
+    const candidatos = await this.contratos.vigentes(epsCodigo, regimen, actor.sedeId, fechaAtencion);
+    if (contratoId) {
+      const elegido = candidatos.find((c) => c.id === contratoId);
+      if (!elegido) throw new BadRequestException(MENSAJES_ADMISION.contratoNoAplica);
+      return elegido;
+    }
+    if (candidatos.length > 1) throw new BadRequestException(MENSAJES_ADMISION.variosContratos);
+    return candidatos[0] ?? null;
+  }
 
   async registrar(pacienteId: string, actor: Actor) {
     const paciente = await this.prisma.paciente.findUnique({ where: { id: pacienteId }, select: { id: true } });
@@ -86,7 +120,13 @@ export class AdmisionesService {
 
   async activar(
     id: string,
-    dto: { tipoAtencion: TipoAtencion; profesionalId: string; fechaAtencion: string; numeroAutorizacion?: string },
+    dto: {
+      tipoAtencion: TipoAtencion;
+      profesionalId: string;
+      fechaAtencion: string;
+      numeroAutorizacion?: string;
+      contratoId?: string;
+    },
     actor: Actor,
   ) {
     if (dto.fechaAtencion < hoyEnBogota()) throw new BadRequestException(MENSAJES_ADMISION.fechaPasada);
@@ -103,6 +143,7 @@ export class AdmisionesService {
       if (dto.tipoAtencion === 'materno_perinatal' && paciente.sexoBiologico === 'H') {
         throw new BadRequestException(MENSAJES_ADMISION.maternoHombre);
       }
+      const contrato = await this.elegirContrato(paciente.epsCodigo, paciente.regimen, dto.fechaAtencion, dto.contratoId, actor);
       const cambios = {
         tipoAtencion: dto.tipoAtencion,
         profesionalId: dto.profesionalId,
@@ -112,6 +153,9 @@ export class AdmisionesService {
         epsCodigo: paciente.epsCodigo,
         regimen: paciente.regimen,
         numeroAutorizacion: dto.numeroAutorizacion ?? null,
+        contratoId: contrato?.id ?? null,
+        cucon: contrato?.cucon ?? null,
+        modalidadContrato: contrato?.modalidad ?? null,
         activadaPorId: actor.usuarioId,
         activadaEn: new Date(),
       };

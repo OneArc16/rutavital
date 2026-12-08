@@ -35,6 +35,7 @@ model Sede {
   institucion            Institucion      @relation(fields: [institucionId], references: [id])
   asignaciones           UsuarioRolSede[]
   admisiones             Admision[]
+  contratos              ContratoSede[]
 
   @@map("sede")
 }
@@ -234,6 +235,8 @@ model CatalogoCups {
   vigenteHasta  DateTime? @map("vigente_hasta") @db.Date
   actualizadoEn DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz
 
+  contratos ContratoServicio[]
+
   @@index([activo])
   @@map("catalogo_cups")
 }
@@ -251,6 +254,8 @@ model CatalogoEps {
   regimenes     String?
 
   pacientes Paciente[]
+
+  contratos Contrato[]
 
   @@index([activo])
   @@map("catalogo_eps")
@@ -442,32 +447,37 @@ enum CursoVida {
 /// Every attention starts here (plan). Per-sede: Row Level Security on sede_id.
 /// One-direction state changes are enforced by a database trigger.
 model Admision {
-  id                 String            @id @default(uuid(7)) @db.Uuid
-  pacienteId         String            @map("paciente_id") @db.Uuid
-  sedeId             String            @map("sede_id") @db.Uuid
-  estado             EstadoAdmision    @default(registrada)
-  tipoAtencion       TipoAtencion?     @map("tipo_atencion")
-  profesionalId      String?           @map("profesional_id") @db.Uuid
-  fechaAtencion      DateTime?         @map("fecha_atencion") @db.Date
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  pacienteId         String             @map("paciente_id") @db.Uuid
+  sedeId             String             @map("sede_id") @db.Uuid
+  estado             EstadoAdmision     @default(registrada)
+  tipoAtencion       TipoAtencion?      @map("tipo_atencion")
+  profesionalId      String?            @map("profesional_id") @db.Uuid
+  fechaAtencion      DateTime?          @map("fecha_atencion") @db.Date
   /// Computed from the birth date and the attention date, never chosen by hand.
-  cursoVida          CursoVida?        @map("curso_vida")
+  cursoVida          CursoVida?         @map("curso_vida")
   /// Snapshot on activation day (S4): later EPS changes do not alter old attentions.
-  epsCodigo          String?           @map("eps_codigo")
+  epsCodigo          String?            @map("eps_codigo")
   regimen            Regimen?
-  numeroAutorizacion String?           @map("numero_autorizacion")
-  motivoAnulacion    String?           @map("motivo_anulacion")
-  registradaPorId    String            @map("registrada_por_id") @db.Uuid
-  registradaEn       DateTime          @default(now()) @map("registrada_en") @db.Timestamptz
-  activadaPorId      String?           @map("activada_por_id") @db.Uuid
-  activadaEn         DateTime?         @map("activada_en") @db.Timestamptz
-  anuladaPorId       String?           @map("anulada_por_id") @db.Uuid
-  anuladaEn          DateTime?         @map("anulada_en") @db.Timestamptz
-  inasistenciaEn     DateTime?         @map("inasistencia_en") @db.Timestamptz
-  actualizadoEn      DateTime          @updatedAt @map("actualizado_en") @db.Timestamptz
-  paciente           Paciente          @relation(fields: [pacienteId], references: [id], onDelete: Restrict)
-  sede               Sede              @relation(fields: [sedeId], references: [id], onDelete: Restrict)
-  profesional        Profesional?      @relation(fields: [profesionalId], references: [id], onDelete: Restrict)
+  numeroAutorizacion String?            @map("numero_autorizacion")
+  /// Contract snapshot (S4, Res. 948 de 2026 asks the CUCON on the invoice). Null: no contract (particular).
+  contratoId         String?            @map("contrato_id") @db.Uuid
+  cucon              String?
+  modalidadContrato  ModalidadContrato? @map("modalidad_contrato")
+  motivoAnulacion    String?            @map("motivo_anulacion")
+  registradaPorId    String             @map("registrada_por_id") @db.Uuid
+  registradaEn       DateTime           @default(now()) @map("registrada_en") @db.Timestamptz
+  activadaPorId      String?            @map("activada_por_id") @db.Uuid
+  activadaEn         DateTime?          @map("activada_en") @db.Timestamptz
+  anuladaPorId       String?            @map("anulada_por_id") @db.Uuid
+  anuladaEn          DateTime?          @map("anulada_en") @db.Timestamptz
+  inasistenciaEn     DateTime?          @map("inasistencia_en") @db.Timestamptz
+  actualizadoEn      DateTime           @updatedAt @map("actualizado_en") @db.Timestamptz
+  paciente           Paciente           @relation(fields: [pacienteId], references: [id], onDelete: Restrict)
+  sede               Sede               @relation(fields: [sedeId], references: [id], onDelete: Restrict)
+  profesional        Profesional?       @relation(fields: [profesionalId], references: [id], onDelete: Restrict)
   soportes           SoporteAdmision[]
+  contrato           Contrato?          @relation(fields: [contratoId], references: [id], onDelete: Restrict)
 
   @@index([sedeId, fechaAtencion, estado])
   @@index([profesionalId, fechaAtencion])
@@ -502,4 +512,58 @@ model SoporteAdmision {
 
   @@index([admisionId])
   @@map("soporte_admision")
+}
+
+enum ModalidadContrato {
+  capita
+  evento
+  pgp
+
+  @@map("modalidad_contrato")
+}
+
+/// Contract with an EPS (plan "EPS, contratos y cápita"). Institution-level, linked to sedes.
+model Contrato {
+  id            String             @id @default(uuid(7)) @db.Uuid
+  epsCodigo     String             @map("eps_codigo")
+  numero        String
+  /// Código único de contrato, required on the electronic invoice (Res. 948 de 2026).
+  cucon         String
+  modalidad     ModalidadContrato
+  regimen       Regimen
+  fechaInicio   DateTime           @map("fecha_inicio") @db.Date
+  fechaFin      DateTime           @map("fecha_fin") @db.Date
+  valorMensual  Decimal?           @map("valor_mensual") @db.Decimal(16, 2)
+  activo        Boolean            @default(true)
+  creadoEn      DateTime           @default(now()) @map("creado_en") @db.Timestamptz
+  actualizadoEn DateTime           @updatedAt @map("actualizado_en") @db.Timestamptz
+  eps           CatalogoEps        @relation(fields: [epsCodigo], references: [codigo], onDelete: Restrict)
+  sedes         ContratoSede[]
+  servicios     ContratoServicio[]
+  admisiones    Admision[]
+
+  @@unique([epsCodigo, numero])
+  @@index([epsCodigo, regimen, fechaInicio, fechaFin])
+  @@map("contrato")
+}
+
+model ContratoSede {
+  contratoId String   @map("contrato_id") @db.Uuid
+  sedeId     String   @map("sede_id") @db.Uuid
+  contrato   Contrato @relation(fields: [contratoId], references: [id], onDelete: Restrict)
+  sede       Sede     @relation(fields: [sedeId], references: [id], onDelete: Restrict)
+
+  @@id([contratoId, sedeId])
+  @@map("contrato_sede")
+}
+
+/// CUPS covered by the contract (for capitation: what the fixed value pays for).
+model ContratoServicio {
+  contratoId String       @map("contrato_id") @db.Uuid
+  codigoCups String       @map("codigo_cups")
+  contrato   Contrato     @relation(fields: [contratoId], references: [id], onDelete: Restrict)
+  cups       CatalogoCups @relation(fields: [codigoCups], references: [codigo], onDelete: Restrict)
+
+  @@id([contratoId, codigoCups])
+  @@map("contrato_servicio")
 }
