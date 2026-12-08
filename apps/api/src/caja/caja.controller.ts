@@ -1,0 +1,46 @@
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import type { Request } from 'express';
+import { z } from 'zod';
+import { RequirePermissions } from '../access/permissions.guard.js';
+import { CurrentAuth, requestMeta, type AuthContext } from '../auth/decorators.js';
+import { RecaudosService, type Actor } from './recaudos.service.js';
+
+const recaudarSchema = z.object({ medioPago: z.enum(['efectivo', 'transferencia_qr', 'datafono']) });
+const anularSchema = z.object({ motivo: z.string().trim().min(5).max(300) });
+
+const actor = (auth: AuthContext, req: Request): Actor => ({ usuarioId: auth.usuarioId, sedeId: auth.sedeId!, ...requestMeta(req) });
+
+/** Cash desk (plan: permission caja.recaudar, assigned to the clerk or cashier role). */
+@RequirePermissions('caja.recaudar')
+@Controller()
+export class CajaController {
+  constructor(private readonly recaudos: RecaudosService) {}
+
+  /** The value is the cuota settled at activation; the client only chooses the payment means. */
+  @Post('admisiones/:id/recaudo')
+  recaudar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body({ schema: recaudarSchema }) dto: z.infer<typeof recaudarSchema>,
+    @CurrentAuth() auth: AuthContext,
+    @Req() req: Request,
+  ) {
+    return this.recaudos.recaudar(id, dto.medioPago, actor(auth, req));
+  }
+
+  @Get('recaudos/:id')
+  obtener(@Param('id', ParseUUIDPipe) id: string, @CurrentAuth() auth: AuthContext, @Req() req: Request) {
+    return this.recaudos.obtener(id, actor(auth, req));
+  }
+
+  /** A receipt is never deleted: it is annulled with a reason and its value reversed. */
+  @Post('recaudos/:id/anular')
+  @HttpCode(200)
+  anular(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body({ schema: anularSchema }) dto: z.infer<typeof anularSchema>,
+    @CurrentAuth() auth: AuthContext,
+    @Req() req: Request,
+  ) {
+    return this.recaudos.anular(id, dto.motivo, actor(auth, req));
+  }
+}

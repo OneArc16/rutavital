@@ -491,6 +491,7 @@ model Admision {
   soportes           SoporteAdmision[]
   contrato           Contrato?          @relation(fields: [contratoId], references: [id], onDelete: Restrict)
   exencion           Exencion?          @relation(fields: [exencionId], references: [id], onDelete: Restrict)
+  recaudos           Recaudo[]
 
   @@index([sedeId, fechaAtencion, estado])
   @@index([profesionalId, fechaAtencion])
@@ -662,4 +663,51 @@ model Exencion {
 
   @@index([vigenciaDesde, vigenciaHasta])
   @@map("exencion")
+}
+
+enum MedioPago {
+  efectivo
+  transferencia_qr
+  datafono
+
+  @@map("medio_pago")
+}
+
+enum EstadoRecaudo {
+  vigente
+  anulado
+
+  @@map("estado_recaudo")
+}
+
+/// Cash receipt (recibo de caja). Never deleted: annulled with a reason. Only the annulment
+/// columns are updatable by the API; per-sede RLS; one valid receipt per admission.
+model Recaudo {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  sedeId          String        @map("sede_id") @db.Uuid
+  admisionId      String        @map("admision_id") @db.Uuid
+  numeroRecibo    Int           @map("numero_recibo")
+  concepto        ConceptoCobro
+  valor           Decimal       @db.Decimal(14, 2)
+  medioPago       MedioPago     @map("medio_pago")
+  cajeroId        String        @map("cajero_id") @db.Uuid
+  fecha           DateTime      @default(now()) @db.Timestamptz
+  estado          EstadoRecaudo @default(vigente)
+  motivoAnulacion String?       @map("motivo_anulacion")
+  anuladoPorId    String?       @map("anulado_por_id") @db.Uuid
+  anuladoEn       DateTime?     @map("anulado_en") @db.Timestamptz
+  admision        Admision      @relation(fields: [admisionId], references: [id], onDelete: Restrict)
+
+  @@unique([sedeId, numeroRecibo])
+  @@index([admisionId])
+  @@index([sedeId, fecha])
+  @@map("recaudo")
+}
+
+/// Last receipt number per sede; incremented in the same transaction that creates the receipt.
+model ReciboConsecutivo {
+  sedeId String @id @map("sede_id") @db.Uuid
+  ultimo Int
+
+  @@map("recibo_consecutivo")
 }
