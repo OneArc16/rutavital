@@ -1,5 +1,5 @@
 import { CircleAlert, CircleCheck, LoaderCircle } from 'lucide-react';
-import { forwardRef, useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, useId, type ComponentPropsWithRef, type InputHTMLAttributes, type ReactNode } from 'react';
 
 type Variant = 'primario' | 'contorno' | 'fantasma';
 
@@ -17,7 +17,7 @@ export function Button({
   children,
   disabled,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; cargando?: boolean }) {
+}: ComponentPropsWithRef<'button'> & { variant?: Variant; cargando?: boolean }) {
   return (
     <button
       {...props}

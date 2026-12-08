@@ -32,6 +32,10 @@ export type Paso =
   | { paso: 'sinSedes'; usuario: Usuario }
   | { paso: 'listo'; usuario: Usuario; sede: SedeAcceso; sedes: SedeAcceso[] };
 
+/** Plan: the server closes the session after 60 minutes without activity; the browser warns at 55. */
+export const INACTIVIDAD_MS = 60 * 60 * 1000;
+export const AVISO_INACTIVIDAD_MS = 55 * 60 * 1000;
+
 export const AVISOS = {
   contrasenaCambiada: 'Contraseña actualizada. Ingrese con la nueva contraseña.',
   dosPasosActivado: 'Verificación en dos pasos activada. Ingrese de nuevo con su código.',
@@ -50,6 +54,10 @@ export interface AuthApi {
   iniciarConfiguracion2fa(): Promise<{ secret: string; otpauthUri: string }>;
   confirmar2fa(codigo: string): Promise<void>;
   elegirSede(sede: SedeAcceso): void;
+  /** Time (ms) of the last successful authenticated request: the server's inactivity clock. */
+  ultimaActividad: number;
+  /** Makes an authenticated request so the server renews the inactivity window. */
+  renovarSesion(): Promise<void>;
   salir(aviso?: string): Promise<void>;
 }
 

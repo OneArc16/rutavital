@@ -5,6 +5,7 @@ import { AuthContext, AVISOS, type AuthApi, type Paso, type SedeAcceso, type Ses
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [estado, setEstado] = useState<Paso>({ paso: 'cargando' });
   const [usuarioIngresado, setUsuarioIngresado] = useState('');
+  const [ultimaActividad, setUltimaActividad] = useState(() => Date.now());
   const iniciado = useRef(false);
 
   const volverAlLogin = useCallback((aviso?: string) => {
@@ -38,6 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     session.onExpired(() => volverAlLogin(AVISOS.sesionExpirada));
+    session.onActivity(() => setUltimaActividad(Date.now()));
     if (iniciado.current) return;
     iniciado.current = true;
     // A page reload keeps the HttpOnly refresh cookie: resume the session if it is still valid.
@@ -55,6 +57,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       estado,
       usuarioIngresado,
+      ultimaActividad,
+      async renovarSesion() {
+        await api.get('/auth/me');
+      },
       async iniciar(usuario, password) {
         setUsuarioIngresado(usuario);
         const r = await api.post<SesionAbierta | { requiere2fa: true; desafio: string }>(
@@ -93,7 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         volverAlLogin(aviso);
       },
     }),
-    [estado, usuarioIngresado, abrir, volverAlLogin],
+    [estado, usuarioIngresado, ultimaActividad, abrir, volverAlLogin],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
