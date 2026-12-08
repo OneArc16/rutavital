@@ -34,6 +34,7 @@ model Sede {
   actualizadoEn          DateTime         @updatedAt @map("actualizado_en") @db.Timestamptz
   institucion            Institucion      @relation(fields: [institucionId], references: [id])
   asignaciones           UsuarioRolSede[]
+  admisiones             Admision[]
 
   @@map("sede")
 }
@@ -359,6 +360,7 @@ model Paciente {
   municipio           CatalogoDivipola      @relation(fields: [municipioDivipola], references: [codigo])
   creadoPor           Usuario?              @relation(fields: [creadoPorId], references: [id], onDelete: Restrict)
   acompanantes        Acompanante[]
+  admisiones          Admision[]
 
   @@unique([tipoDoc, numDoc])
   @@index([apellidos, nombres])
@@ -393,15 +395,81 @@ enum Profesion {
 
 /// Health professional data of a user: required to be assigned attentions and to sign (plan).
 model Profesional {
-  id             String    @id @default(uuid(7)) @db.Uuid
-  usuarioId      String    @unique @map("usuario_id") @db.Uuid
-  registroRethus String    @unique @map("registro_rethus")
+  id             String     @id @default(uuid(7)) @db.Uuid
+  usuarioId      String     @unique @map("usuario_id") @db.Uuid
+  registroRethus String     @unique @map("registro_rethus")
   profesion      Profesion
   especialidad   String?
-  activo         Boolean   @default(true)
-  creadoEn       DateTime  @default(now()) @map("creado_en") @db.Timestamptz
-  actualizadoEn  DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz
-  usuario        Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  activo         Boolean    @default(true)
+  creadoEn       DateTime   @default(now()) @map("creado_en") @db.Timestamptz
+  actualizadoEn  DateTime   @updatedAt @map("actualizado_en") @db.Timestamptz
+  usuario        Usuario    @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  admisiones     Admision[]
 
   @@map("profesional")
+}
+
+enum EstadoAdmision {
+  registrada
+  activada
+  en_atencion
+  cerrada
+  anulada
+  no_asistio
+
+  @@map("estado_admision")
+}
+
+enum TipoAtencion {
+  consulta_externa
+  ruta_pym
+  materno_perinatal
+
+  @@map("tipo_atencion")
+}
+
+enum CursoVida {
+  primera_infancia
+  infancia
+  adolescencia
+  juventud
+  adultez
+  vejez
+
+  @@map("curso_vida")
+}
+
+/// Every attention starts here (plan). Per-sede: Row Level Security on sede_id.
+/// One-direction state changes are enforced by a database trigger.
+model Admision {
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  pacienteId         String         @map("paciente_id") @db.Uuid
+  sedeId             String         @map("sede_id") @db.Uuid
+  estado             EstadoAdmision @default(registrada)
+  tipoAtencion       TipoAtencion?  @map("tipo_atencion")
+  profesionalId      String?        @map("profesional_id") @db.Uuid
+  fechaAtencion      DateTime?      @map("fecha_atencion") @db.Date
+  /// Computed from the birth date and the attention date, never chosen by hand.
+  cursoVida          CursoVida?     @map("curso_vida")
+  /// Snapshot on activation day (S4): later EPS changes do not alter old attentions.
+  epsCodigo          String?        @map("eps_codigo")
+  regimen            Regimen?
+  numeroAutorizacion String?        @map("numero_autorizacion")
+  motivoAnulacion    String?        @map("motivo_anulacion")
+  registradaPorId    String         @map("registrada_por_id") @db.Uuid
+  registradaEn       DateTime       @default(now()) @map("registrada_en") @db.Timestamptz
+  activadaPorId      String?        @map("activada_por_id") @db.Uuid
+  activadaEn         DateTime?      @map("activada_en") @db.Timestamptz
+  anuladaPorId       String?        @map("anulada_por_id") @db.Uuid
+  anuladaEn          DateTime?      @map("anulada_en") @db.Timestamptz
+  inasistenciaEn     DateTime?      @map("inasistencia_en") @db.Timestamptz
+  actualizadoEn      DateTime       @updatedAt @map("actualizado_en") @db.Timestamptz
+  paciente           Paciente       @relation(fields: [pacienteId], references: [id], onDelete: Restrict)
+  sede               Sede           @relation(fields: [sedeId], references: [id], onDelete: Restrict)
+  profesional        Profesional?   @relation(fields: [profesionalId], references: [id], onDelete: Restrict)
+
+  @@index([sedeId, fechaAtencion, estado])
+  @@index([profesionalId, fechaAtencion])
+  @@index([pacienteId])
+  @@map("admision")
 }

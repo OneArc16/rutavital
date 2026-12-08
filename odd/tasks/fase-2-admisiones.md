@@ -23,7 +23,7 @@ Assumption (not explicit in the plan): "anular" is allowed from registrada and a
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
 | T1 | S6 | inline | done | see Log L3 |
-| T2 | S1, S3, S5 | inline | pending | |
+| T2 | S1, S3, S5 | inline | done | see Log L4 |
 | T3 | S1, S2, S4 | inline | pending | |
 | T4 | S7 | inline | pending | |
 | T5 | S8, S2 | inline | pending | |
@@ -47,3 +47,4 @@ Assumption (not explicit in the plan): "anular" is allowed from registrada and a
 - L1 (2026-12-08): "dale, arranca la Fase 2 por la admisión, respondiendo tus preguntas 1. Enfermeria tambien atiende 2. El sistema va a facturar con su json segun la norma 3. No ha salido la nueva resolucion"
 - L2 (2026-12-08): decisions recorded above. Start with T1–T3.
 - L3 (2026-12-08): T1 done. Migration `fase2_profesional` (enum profesion medicina/enfermeria/odontologia; one record per user; unique ReTHUS). `PUT /usuarios/:id/profesional` (usuario.editar, same sede scope as account actions; 409 on a duplicate ReTHUS; audited crear/editar). `GET /profesionales` (admision.gestionar): active professionals with an active user holding a role with `hc.escribir` in the active sede. RED then GREEN 6/6; full e2e green.
+- L4 (2026-12-08): T2 done. `@rutavital/shared` admision.ts: CURSOS_VIDA, TIPOS_ATENCION, ESTADOS_ADMISION, cursoDeVida(nacimiento, fechaAtencion) (boundaries per S3, rejects attention before birth), TRANSICIONES_ADMISION / puedeTransitar (RED then GREEN, shared 36/36). Migration `fase2_admision`: enums estado_admision, tipo_atencion, curso_vida; table admision (snapshot eps_codigo/regimen, audit columns per transition); RLS policy `sede_id = app_sede_actual()` (first per-sede table); trigger `admision_transicion` mirrors the state machine, freezes final states and forbids changing sede/patient. DB tests 8/8 (written after the migration: no RED observed); enum sync checks added; full e2e green.
