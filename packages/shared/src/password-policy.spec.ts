@@ -7,17 +7,24 @@ describe('validatePassword (S4)', () => {
     expect(validatePassword('Rio-Cauca-azul-2026', ctx)).toEqual([]);
   });
 
-  it('rejects passwords shorter than 12 characters', () => {
-    expect(validatePassword('Corta-2026', ctx)).toContain('La contraseña debe tener al menos 12 caracteres.');
+  it('rejects passwords shorter than 8 characters', () => {
+    expect(validatePassword('Cort-26', ctx)).toContain('La contraseña debe tener al menos 8 caracteres.');
   });
 
-  it('accepts exactly 12 characters', () => {
-    expect(validatePassword('Xq7-lmno-Pz2', ctx)).toEqual([]);
+  it('accepts exactly 8 characters', () => {
+    expect(validatePassword('Xq7-lmn2', ctx)).toEqual([]);
   });
 
   it('rejects common passwords regardless of case', () => {
     expect(validatePassword('Password1234', ctx)).toContain('La contraseña es demasiado común.');
     expect(validatePassword('CONTRASEÑA123', ctx)).toContain('La contraseña es demasiado común.');
+  });
+
+  it('rejects common passwords of 8 to 11 characters, now allowed by length', () => {
+    for (const comun of ['password', 'Password1', 'contraseña', 'Colombia', 'qwerty123', 'admin123', 'bienvenido', 'iloveyou']) {
+      expect(validatePassword(comun, ctx)).toContain('La contraseña es demasiado común.');
+    }
+    expect(validatePassword('12345678', ctx)).toContain('La contraseña es demasiado común.');
   });
 
   it('rejects a single repeated character or a plain digit sequence', () => {

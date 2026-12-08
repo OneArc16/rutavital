@@ -1,4 +1,5 @@
-const MIN_LENGTH = 12;
+/** User decision 2026-12-08 (the plan said 12): see odd/tasks/fase-1-base.md, Log L20. */
+const MIN_LENGTH = 8;
 const MAX_LENGTH = 128; // bounds hashing cost
 
 /**
@@ -6,6 +7,51 @@ const MAX_LENGTH = 128; // bounds hashing cost
  * Compared lowercased. Extend this list rather than weakening the length rule.
  */
 const COMMON = new Set([
+  // 8 to 11 characters
+  'password',
+  'password1',
+  'password12',
+  'password123',
+  'passw0rd',
+  'contraseña',
+  'contrasena',
+  'contraseña1',
+  'contrasena1',
+  'qwerty123',
+  'qwertyuiop',
+  'asdfghjkl',
+  'abc12345',
+  'abcd1234',
+  'iloveyou',
+  'iloveyou1',
+  'teamo123',
+  'colombia',
+  'colombia1',
+  'colombia123',
+  'bogota123',
+  'medellin',
+  'bienvenido',
+  'bienvenido1',
+  'admin123',
+  'admin1234',
+  'rutavital',
+  'rutavital1',
+  'cambiar123',
+  'cambiame',
+  'temporal',
+  'temporal1',
+  'medico123',
+  'hospital1',
+  'salud123',
+  'sunshine',
+  'princess',
+  'football',
+  'superman',
+  'welcome1',
+  'letmein1',
+  'monkey123',
+  'dragon123',
+  // 12 or more characters
   'password1234',
   'password12345',
   'password123456',

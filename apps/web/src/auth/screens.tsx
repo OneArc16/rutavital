@@ -128,7 +128,7 @@ export function CambiarContrasenaScreen() {
           label="Nueva contraseña"
           type="password"
           autoComplete="new-password"
-          ayuda="Mínimo 12 caracteres; no use su usuario ni contraseñas comunes."
+          ayuda="Mínimo 8 caracteres. Una frase es fácil de recordar y segura (ej.: rio-cauca-azul). No use su usuario ni contraseñas comunes."
           error={formState.errors.nueva?.message}
         />
         <Field

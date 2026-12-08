@@ -271,7 +271,7 @@ describe('authentication and sessions (S4)', () => {
         .set('Authorization', `Bearer ${body.accessToken}`)
         .send({ actual: user.password, nueva: 'corta' });
       expect(res.status).toBe(400);
-      expect(res.body.message).toContain('La contraseña debe tener al menos 12 caracteres.');
+      expect(res.body.message).toContain('La contraseña debe tener al menos 8 caracteres.');
     });
 
     it('rejects a wrong current password and keeps the old one', async () => {

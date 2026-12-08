@@ -98,7 +98,7 @@ describe('sign-in flow (S4, S5)', () => {
     await user.type(screen.getByLabelText('Nueva contraseña'), 'corta');
     await user.type(screen.getByLabelText('Confirmar nueva contraseña'), 'corta');
     await user.click(screen.getByRole('button', { name: /cambiar contraseña/i }));
-    expect(await screen.findByText('La contraseña debe tener al menos 12 caracteres.')).toBeInTheDocument();
+    expect(await screen.findByText('La contraseña debe tener al menos 8 caracteres.')).toBeInTheDocument();
     expect(calls.some((c) => c.key === 'POST /auth/change-password')).toBe(false);
 
     await user.clear(screen.getByLabelText('Nueva contraseña'));
