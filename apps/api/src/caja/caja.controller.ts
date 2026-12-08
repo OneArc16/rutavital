@@ -7,6 +7,7 @@ import { RecaudosService, type Actor } from './recaudos.service.js';
 
 const recaudarSchema = z.object({ medioPago: z.enum(['efectivo', 'transferencia_qr', 'datafono']) });
 const anularSchema = z.object({ motivo: z.string().trim().min(5).max(300) });
+const exonerarSchema = z.object({ justificacion: z.string().trim().min(10).max(500) });
 
 const actor = (auth: AuthContext, req: Request): Actor => ({ usuarioId: auth.usuarioId, sedeId: auth.sedeId!, ...requestMeta(req) });
 
@@ -42,5 +43,16 @@ export class CajaController {
     @Req() req: Request,
   ) {
     return this.recaudos.anular(id, dto.motivo, actor(auth, req));
+  }
+
+  @Post('admisiones/:id/exonerar')
+  @HttpCode(200)
+  exonerar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body({ schema: exonerarSchema }) dto: z.infer<typeof exonerarSchema>,
+    @CurrentAuth() auth: AuthContext,
+    @Req() req: Request,
+  ) {
+    return this.recaudos.exonerar(id, dto.justificacion, actor(auth, req));
   }
 }

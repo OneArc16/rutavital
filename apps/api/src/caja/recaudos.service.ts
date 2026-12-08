@@ -17,6 +17,9 @@ export const MENSAJES_RECAUDO = {
   duplicado: 'La admisión ya tiene un recibo vigente.',
   noEncontrado: 'Recibo no encontrado.',
   yaAnulado: 'El recibo ya está anulado.',
+  yaExonerada: 'La admisión ya está exonerada.',
+  reciboVigente: 'Anule el recibo vigente antes de exonerar.',
+  estadoExoneracion: 'Solo se exonera una admisión activada o en atención.',
 } as const;
 
 const ESTADOS_COBRABLES = ['activada', 'en_atencion', 'cerrada'];
@@ -97,6 +100,41 @@ export class RecaudosService {
     return vista;
   }
 
+  /**
+   * Manual exoneration (plan: "exige justificación y queda auditada"). A valid
+   * receipt must be annulled first, so the refund is traced.
+   */
+  async exonerar(admisionId: string, justificacion: string, actor: Actor) {
+    const { antes, despues } = await this.prisma.withSede(actor.sedeId, async (tx) => {
+      const a = await tx.admision.findUnique({ where: { id: admisionId } });
+      if (!a) throw new NotFoundException(MENSAJES_RECAUDO.admisionNoEncontrada);
+      if (!['activada', 'en_atencion'].includes(a.estado)) throw new ConflictException(MENSAJES_RECAUDO.estadoExoneracion);
+      if (a.cobroExonerado) throw new ConflictException(MENSAJES_RECAUDO.yaExonerada);
+      if (a.cobroConcepto !== 'cuota_moderadora') throw new ConflictException(MENSAJES_RECAUDO.sinValor);
+      if (await tx.recaudo.findFirst({ where: { admisionId, estado: 'vigente' } })) {
+        throw new ConflictException(MENSAJES_RECAUDO.reciboVigente);
+      }
+      const nuevo = await tx.admision.update({
+        where: { id: admisionId },
+        data: { cobroValor: 0, cobroExonerado: true, cobroPendiente: false, cobroMotivo: `Exoneración manual: ${justificacion}` },
+      });
+      return { antes: cobroDe(a), despues: cobroDe(nuevo) };
+    });
+    await this.audit.record({
+      accion: 'editar',
+      entidad: 'admision',
+      entidadId: admisionId,
+      usuarioId: actor.usuarioId,
+      sedeId: actor.sedeId,
+      ip: actor.ip,
+      userAgent: actor.userAgent,
+      antes,
+      despues,
+      detalle: { exoneracionManual: true, justificacion },
+    });
+    return { id: admisionId, ...despues };
+  }
+
   /** Receipt with what is needed to print it. */
   async obtener(id: string, actor: Actor) {
     const r = await this.prisma.withSede(actor.sedeId, (tx) =>
@@ -134,4 +172,20 @@ export class RecaudosService {
       ...snapshot,
     });
   }
+}
+
+function cobroDe(a: {
+  cobroConcepto: string | null;
+  cobroValor: Prisma.Decimal | null;
+  cobroExonerado: boolean;
+  cobroPendiente: boolean;
+  cobroMotivo: string | null;
+}) {
+  return {
+    cobroConcepto: a.cobroConcepto,
+    cobroValor: a.cobroValor === null ? null : Number(a.cobroValor),
+    cobroExonerado: a.cobroExonerado,
+    cobroPendiente: a.cobroPendiente,
+    cobroMotivo: a.cobroMotivo,
+  };
 }

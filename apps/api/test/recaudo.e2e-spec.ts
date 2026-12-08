@@ -172,4 +172,50 @@ describe('cash collection and receipts (Fase 2 T7d)', () => {
     await grantRole(ctx.prisma, auditor.id, 'auditor_medico', sedeId);
     expect((await pagar(await admisionActiva(), 'efectivo', await login(auditor.usuario, auditor.password, sedeId))).status).toBe(403);
   });
+
+  describe('manual exoneration (justified and audited)', () => {
+    const exonerar = (id: string, body: object) => http().post(`/admisiones/${id}/exonerar`).set(headers).send(body);
+
+    it('exonerates with a justification, recording the previous value', async () => {
+      const id = await admisionActiva();
+      expect((await exonerar(id, { justificacion: 'corta' })).status).toBe(400);
+
+      const res = await exonerar(id, { justificacion: 'Paciente víctima del conflicto armado, soporte RUV' });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        cobroValor: 0,
+        cobroExonerado: true,
+        cobroPendiente: false,
+        cobroMotivo: 'Exoneración manual: Paciente víctima del conflicto armado, soporte RUV',
+      });
+      const audit = await ctx.prisma.auditoria.findFirstOrThrow({
+        where: { entidad: 'admision', entidadId: id, detalle: { path: ['exoneracionManual'], equals: true } },
+      });
+      expect(audit.antes).toMatchObject({ cobroValor: 5200, cobroExonerado: false });
+      expect((await pagar(id)).status).toBe(409);
+    });
+
+    it('also resolves a pending settlement', async () => {
+      const id = await admisionActiva({ rangoIngreso: null });
+      const res = await exonerar(id, { justificacion: 'Sin soporte de rango, autorizado por coordinación' });
+      expect(res.body).toMatchObject({ cobroExonerado: true, cobroPendiente: false });
+    });
+
+    it('requires annulling a valid receipt first', async () => {
+      const id = await admisionActiva();
+      const { body: recibo } = await pagar(id);
+      const conRecibo = await exonerar(id, { justificacion: 'Exoneración posterior al pago' });
+      expect(conRecibo.status).toBe(409);
+      expect(conRecibo.body.message).toBe('Anule el recibo vigente antes de exonerar.');
+
+      await http().post(`/recaudos/${recibo.id as string}/anular`).set(headers).send({ motivo: 'Se exonera la atención' });
+      expect((await exonerar(id, { justificacion: 'Exoneración posterior al pago' })).status).toBe(200);
+    });
+
+    it('refuses an admission that is already exonerated', async () => {
+      const res = await exonerar(await admisionActiva({ tipoAtencion: 'ruta_pym' }), { justificacion: 'Intento redundante de exonerar' });
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe('La admisión ya está exonerada.');
+    });
+  });
 });

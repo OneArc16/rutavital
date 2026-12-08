@@ -85,6 +85,10 @@ Permission `tarifas.editar`; every change is audited. `PUT /tarifas/uvb/:anio` s
 
 **Settlement at activation.** The admission stores, for that day, the patient's affiliate type and income range and the cuota moderadora: PyM and maternal routes, exemptions in force, subsidized, special and exception regimes pay nothing; the contributory regime pays its range's tariff; uninsured patients are private (the service is charged later). Missing tariff or patient data never blocks the attention: the settlement is marked pending with the reason. Patients carry `tipoAfiliado` (cotizante, beneficiario) and `rangoIngreso` (A, B, C).
 
+### Cash desk
+
+Permission `caja.recaudar`. `POST /admisiones/:id/recaudo` `{ medioPago: efectivo | transferencia_qr | datafono }` charges the cuota settled at activation and issues a receipt numbered per sede (`RC-000001`, gapless, never reused); `GET /recaudos/:id` returns it with what is needed to print; `POST /recaudos/:id/anular` `{ motivo }` annuls it (never deleted; the database only allows the annulment columns to change). `POST /admisiones/:id/exonerar` `{ justificacion }` exonerates manually, audited; a valid receipt must be annulled first.
+
 Supports live in object storage (bucket `S3_BUCKET`), never in the database; rows are per sede (RLS) and immutable for the API. The plan named MinIO, whose images are no longer published; any S3-compatible server works.
 
 ## Patients
