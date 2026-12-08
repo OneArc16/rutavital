@@ -67,6 +67,8 @@ Admissions are per sede (Row Level Security on `sede_id`; all queries go through
 | `POST /admisiones/:id/activar` | `admision.gestionar` | `{ tipoAtencion, profesionalId, fechaAtencion, numeroAutorizacion? }`; computes the life course and snapshots EPS and regime |
 | `POST /admisiones/:id/anular` | `admision.gestionar` | `{ motivo }` |
 | `POST /admisiones/:id/no-asistio` | `admision.gestionar` | Patient did not arrive |
+| `GET /agenda?fecha=&profesionalId=` | `agenda.leer` | Day of the sede (default today), grouped by professional, every state, arrival order |
+| `GET /bandeja` | `hc.escribir` | The signed-in professional's patients for today (activada, en_atencion), in arrival order |
 
 ## Patients
 

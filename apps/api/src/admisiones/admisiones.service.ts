@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { cursoDeVida, hoyEnBogota, type EstadoAdmision, type TipoAtencion } from '@rutavital/shared';
 import { AuditService } from '../audit/audit.service.js';
 import type { RequestMeta } from '../auth/session.service.js';
@@ -18,6 +18,7 @@ export const MENSAJES_ADMISION = {
   profesionalAjeno: 'El profesional no atiende en esta sede.',
   fechaPasada: 'La fecha de atención no puede ser anterior a hoy.',
   maternoHombre: 'La ruta materno perinatal no aplica a pacientes de sexo biológico hombre.',
+  sinRegistroProfesional: 'Su usuario no está registrado como profesional.',
 } as const;
 
 const INCLUDE = {
@@ -28,6 +29,12 @@ const INCLUDE = {
 type AdmisionCompleta = Prisma.AdmisionGetPayload<{ include: typeof INCLUDE }>;
 
 const fecha = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+const aFecha = (s: string) => new Date(`${s}T00:00:00Z`);
+const porNombre = new Intl.Collator('es', { sensitivity: 'base' });
+
+function apellidoNombre(p: { apellidos: string; nombres: string }) {
+  return `${p.apellidos} ${p.nombres}`;
+}
 
 export function vistaAdmision(a: AdmisionCompleta) {
   const { paciente, profesional, fechaAtencion, ...resto } = a;
@@ -40,6 +47,8 @@ export function vistaAdmision(a: AdmisionCompleta) {
           id: profesional.id,
           profesion: profesional.profesion,
           nombre: `${profesional.usuario.nombres} ${profesional.usuario.apellidos}`,
+          nombres: profesional.usuario.nombres,
+          apellidos: profesional.usuario.apellidos,
         }
       : null,
   };
@@ -97,7 +106,7 @@ export class AdmisionesService {
       const cambios = {
         tipoAtencion: dto.tipoAtencion,
         profesionalId: dto.profesionalId,
-        fechaAtencion: new Date(`${dto.fechaAtencion}T00:00:00Z`),
+        fechaAtencion: aFecha(dto.fechaAtencion),
         cursoVida: cursoDeVida(fecha(paciente.fechaNacimiento)!, dto.fechaAtencion),
         // Snapshot of the activation day (S4).
         epsCodigo: paciente.epsCodigo,
@@ -135,6 +144,42 @@ export class AdmisionesService {
     });
     await this.registrarAuditoria('editar', id, actor, { antes: { estado: 'activada' }, despues: { estado: 'no_asistio' } });
     return this.obtener(id, actor);
+  }
+
+  /** Daily agenda of the sede: every admission of the date, grouped by professional, in arrival order. */
+  async agenda(fechaAtencion: string, profesionalId: string | undefined, actor: Actor) {
+    const filas = await this.prisma.withSede(actor.sedeId, (tx) =>
+      tx.admision.findMany({
+        where: { fechaAtencion: aFecha(fechaAtencion), ...(profesionalId ? { profesionalId } : {}) },
+        include: INCLUDE,
+        orderBy: [{ activadaEn: 'asc' }, { registradaEn: 'asc' }],
+      }),
+    );
+    const grupos = new Map<string, { profesional: NonNullable<ReturnType<typeof vistaAdmision>['profesional']>; admisiones: ReturnType<typeof vistaAdmision>[] }>();
+    for (const fila of filas) {
+      const vista = vistaAdmision(fila);
+      if (!vista.profesional) continue;
+      const grupo = grupos.get(vista.profesional.id) ?? { profesional: vista.profesional, admisiones: [] };
+      grupo.admisiones.push(vista);
+      grupos.set(vista.profesional.id, grupo);
+    }
+    // Spanish collation in code: the database collation may not order accents as Spanish does.
+    const profesionales = [...grupos.values()].sort((a, b) => porNombre.compare(apellidoNombre(a.profesional), apellidoNombre(b.profesional)));
+    return { fecha: fechaAtencion, profesionales };
+  }
+
+  /** Professional tray: today's patients activated for the caller, in arrival (activation) order. */
+  async bandeja(actor: Actor) {
+    const profesional = await this.prisma.profesional.findUnique({ where: { usuarioId: actor.usuarioId } });
+    if (!profesional?.activo) throw new ForbiddenException(MENSAJES_ADMISION.sinRegistroProfesional);
+    const filas = await this.prisma.withSede(actor.sedeId, (tx) =>
+      tx.admision.findMany({
+        where: { profesionalId: profesional.id, fechaAtencion: aFecha(hoyEnBogota()), estado: { in: ['activada', 'en_atencion'] } },
+        include: INCLUDE,
+        orderBy: { activadaEn: 'asc' },
+      }),
+    );
+    return filas.map(vistaAdmision);
   }
 
   private async buscar(tx: Prisma.TransactionClient, id: string): Promise<AdmisionCompleta> {

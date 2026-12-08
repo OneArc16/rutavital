@@ -25,7 +25,7 @@ Assumption (not explicit in the plan): "anular" is allowed from registrada and a
 | T1 | S6 | inline | done | see Log L3 |
 | T2 | S1, S3, S5 | inline | done | see Log L4 |
 | T3 | S1, S2, S4 | inline | done | see Log L5 |
-| T4 | S7 | inline | pending | |
+| T4 | S7 | inline | done | see Log L7 |
 | T5 | S8, S2 | inline | pending | |
 | T6 | S9 | inline | pending | |
 | T7 | S9, S4 | inline | pending | |
@@ -50,3 +50,4 @@ Assumption (not explicit in the plan): "anular" is allowed from registrada and a
 - L4 (2026-12-08): T2 done. `@rutavital/shared` admision.ts: CURSOS_VIDA, TIPOS_ATENCION, ESTADOS_ADMISION, cursoDeVida(nacimiento, fechaAtencion) (boundaries per S3, rejects attention before birth), TRANSICIONES_ADMISION / puedeTransitar (RED then GREEN, shared 36/36). Migration `fase2_admision`: enums estado_admision, tipo_atencion, curso_vida; table admision (snapshot eps_codigo/regimen, audit columns per transition); RLS policy `sede_id = app_sede_actual()` (first per-sede table); trigger `admision_transicion` mirrors the state machine, freezes final states and forbids changing sede/patient. DB tests 8/8 (written after the migration: no RED observed); enum sync checks added; full e2e green.
 - L5 (2026-12-08): T3 done. `ProfesionalesService` holds the single "attends in this sede" rule (listing and activation). `/admisiones`: register (404 unknown patient), get, activar (date not in the past, professional of the sede, life course computed with `cursoDeVida`, EPS/régimen snapshot, optional authorization number), anular with reason (from registrada or activada), no-asistio (from activada); transitions are conditional updates (concurrent activations: one 200, one 409); everything inside `withSede` (foreign sede → 404); audited with the sede. Assumption: materno_perinatal refused for sexo biológico H. RED 12/13 then GREEN 13/13 (one test expectation was wrong: 30 years is adultez, fixed in the test); e2e 144/144.
 - L6 (2026-12-08): native assess master..HEAD (T1–T3): medium, review_due false (under_budget, 1201 lines). Next: T4 (agenda del día + bandeja del profesional).
+- L7 (2026-12-08): user: "dale, sigue con T4". T4 done. `GET /agenda` (agenda.leer; fecha default today in Bogotá, optional profesionalId): every admission of the date in the active sede, grouped by professional (sorted with a Spanish collator in code, since the Alpine PostgreSQL collation is not guaranteed), each group in arrival order (activation time). `GET /bandeja` (hc.escribir): the caller's own today admissions in activada/en_atencion, arrival order; 403 without an active professional record. Decision: arrival = activation time. RED 7/7 then GREEN 7/7; e2e green.
