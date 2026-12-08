@@ -28,6 +28,16 @@ pnpm test:e2e             # integration tests against PostgreSQL (needs db:up)
 
 Integration tests use a separate database (`TEST_DATABASE_URL`, must end in `_test`); the e2e setup creates it and applies migrations automatically.
 
+## Official catalogs
+
+CIE-10, CUPS, DIVIPOLA, EPS, document types and occupations live in `catalogo_*` tables and are loaded from official files, never from code:
+
+```bash
+pnpm catalog:import cie10 ~/descargas/cie10.csv --vigente-desde 2026-01-01 [--encoding latin1]
+```
+
+Catalogs: `tipo-documento`, `divipola`, `cie10`, `cups`, `eps`, `ocupacion`. Files are CSV (`,` or `;`) with `codigo` and `nombre` columns (headers are matched ignoring case and accents); `divipola` also needs `departamento_codigo` and `departamento_nombre`, `eps` accepts `nit` and `regimenes`. Other columns are kept in `datos`. An import is all-or-nothing and audited; codes missing from a newer file are inactivated with `vigente_hasta`, never deleted.
+
 ## Database roles
 
 - `DATABASE_MIGRATION_URL` — the owner; used only by the Prisma CLI (migrations, seed) and `db:app-role`.

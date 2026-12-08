@@ -137,6 +137,7 @@ enum AccionAuditoria {
   imprimir
   anular
   acceso_excepcional
+  importar
   login_exitoso
   login_fallido
   bloqueo
@@ -166,4 +167,95 @@ model Auditoria {
   @@index([usuarioId, fecha])
   @@index([fecha])
   @@map("auditoria")
+}
+
+// Official catalogs (S6): loaded from official files with `pnpm catalog:import`,
+// versioned by vigencia and never deleted (inactivated instead).
+
+model CatalogoTipoDocumento {
+  codigo        String    @id
+  nombre        String
+  /// Other columns of the official file, kept as-is.
+  datos         Json?
+  activo        Boolean   @default(true)
+  vigenteDesde  DateTime  @map("vigente_desde") @db.Date
+  vigenteHasta  DateTime? @map("vigente_hasta") @db.Date
+  actualizadoEn DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz
+
+  @@index([activo])
+  @@map("catalogo_tipo_documento")
+}
+
+model CatalogoDivipola {
+  codigo             String    @id
+  nombre             String
+  /// Other columns of the official file, kept as-is.
+  datos              Json?
+  activo             Boolean   @default(true)
+  vigenteDesde       DateTime  @map("vigente_desde") @db.Date
+  vigenteHasta       DateTime? @map("vigente_hasta") @db.Date
+  actualizadoEn      DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz
+  departamentoCodigo String    @map("departamento_codigo") @db.Char(2)
+  departamentoNombre String    @map("departamento_nombre")
+
+  @@index([activo])
+  @@map("catalogo_divipola")
+}
+
+model CatalogoCie10 {
+  codigo        String    @id
+  nombre        String
+  /// Other columns of the official file, kept as-is.
+  datos         Json?
+  activo        Boolean   @default(true)
+  vigenteDesde  DateTime  @map("vigente_desde") @db.Date
+  vigenteHasta  DateTime? @map("vigente_hasta") @db.Date
+  actualizadoEn DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz
+
+  @@index([activo])
+  @@map("catalogo_cie10")
+}
+
+model CatalogoCups {
+  codigo        String    @id
+  nombre        String
+  /// Other columns of the official file, kept as-is.
+  datos         Json?
+  activo        Boolean   @default(true)
+  vigenteDesde  DateTime  @map("vigente_desde") @db.Date
+  vigenteHasta  DateTime? @map("vigente_hasta") @db.Date
+  actualizadoEn DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz
+
+  @@index([activo])
+  @@map("catalogo_cups")
+}
+
+model CatalogoEps {
+  codigo        String    @id
+  nombre        String
+  /// Other columns of the official file, kept as-is.
+  datos         Json?
+  activo        Boolean   @default(true)
+  vigenteDesde  DateTime  @map("vigente_desde") @db.Date
+  vigenteHasta  DateTime? @map("vigente_hasta") @db.Date
+  actualizadoEn DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz
+  nit           String?
+  regimenes     String?
+
+  @@index([activo])
+  @@map("catalogo_eps")
+}
+
+model CatalogoOcupacion {
+  codigo        String    @id
+  nombre        String
+  /// Other columns of the official file, kept as-is.
+  datos         Json?
+  activo        Boolean   @default(true)
+  vigenteDesde  DateTime  @map("vigente_desde") @db.Date
+  vigenteHasta  DateTime? @map("vigente_hasta") @db.Date
+  actualizadoEn DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz
+
+  @@index([activo])
+  @@map("catalogo_ocupacion")
 }
