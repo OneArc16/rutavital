@@ -1,0 +1,25 @@
+{
+  "name": "@rutavital/shared",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Validation schemas and domain rules shared by the web app and the API",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.2"
+  }
+}
