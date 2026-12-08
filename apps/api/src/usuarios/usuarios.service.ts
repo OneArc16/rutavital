@@ -22,6 +22,9 @@ export const MENSAJES_USUARIO = {
   noEncontrado: 'Usuario no encontrado.',
   sedeNoAdministrada: 'No puede asignar roles en una sede que no administra.',
   propio: 'No puede aplicar esta acción a su propio usuario.',
+  asignacionExiste: 'El usuario ya tiene ese rol en esa sede.',
+  asignacionNoExiste: 'El usuario no tiene ese rol en esa sede.',
+  ultimoAdministrador: 'Debe quedar al menos un administrador activo.',
   rolDesconocido: (rol: string) => `Rol desconocido: ${rol}.`,
 } as const;
 
@@ -75,6 +78,7 @@ export class UsuariosService {
   async desactivar(id: string, actor: Actor) {
     this.noPropio(id, actor);
     await this.obtener(id);
+    await this.exigirOtroAdministrador({ usuarioId: id });
     await this.prisma.usuario.update({ where: { id }, data: { activo: false } });
     await this.registrar('editar', id, actor, { antes: { activo: true }, despues: { activo: false } });
     await this.sessions.revokeAll(id, 'usuario_desactivado', actor.usuarioId, actor);
@@ -131,6 +135,57 @@ export class UsuariosService {
     await this.registrar('editar', id, actor, { detalle: { cambio: '2fa_restablecido' } });
     await this.sessions.revokeAll(id, 'reinicio_2fa', actor.usuarioId, actor);
     return { contrasenaTemporal: temporal };
+  }
+
+  /** Assignments change what a user may do: their sessions close so the change applies at once. */
+  async agregarAsignacion(id: string, asignacion: Asignacion, actor: Actor) {
+    await this.obtener(id);
+    const [fila] = await this.resolverAsignaciones([asignacion], actor);
+    try {
+      await this.prisma.usuarioRolSede.create({ data: { usuarioId: id, ...fila } });
+    } catch (error) {
+      if (esDuplicado(error)) throw new ConflictException(MENSAJES_USUARIO.asignacionExiste);
+      throw error;
+    }
+    await this.registrar('editar', id, actor, { despues: { asignacionAgregada: asignacion } });
+    await this.sessions.revokeAll(id, 'cambio_rol_sede', actor.usuarioId, actor);
+    return vistaUsuario(await this.obtener(id));
+  }
+
+  async retirarAsignacion(id: string, asignacion: Asignacion, actor: Actor) {
+    await this.obtener(id);
+    const [fila] = await this.resolverAsignaciones([asignacion], actor);
+    const existente = await this.prisma.usuarioRolSede.findUnique({
+      where: { usuarioId_rolId_sedeId: { usuarioId: id, ...fila } },
+    });
+    if (!existente) throw new NotFoundException(MENSAJES_USUARIO.asignacionNoExiste);
+    if (asignacion.rol === 'administrador') await this.exigirOtroAdministrador({ asignacionId: existente.id });
+
+    await this.prisma.usuarioRolSede.delete({ where: { id: existente.id } });
+    await this.registrar('editar', id, actor, { despues: { asignacionRetirada: asignacion } });
+    await this.sessions.revokeAll(id, 'cambio_rol_sede', actor.usuarioId, actor);
+    return vistaUsuario(await this.obtener(id));
+  }
+
+  /**
+   * Refuses a change that would leave no active user holding the
+   * administrador role in an active sede (nobody could manage users again).
+   */
+  private async exigirOtroAdministrador(excluir: { usuarioId?: string; asignacionId?: string }) {
+    const afectado = excluir.usuarioId
+      ? await this.prisma.usuarioRolSede.count({ where: { usuarioId: excluir.usuarioId, rol: { codigo: 'administrador' } } })
+      : 1;
+    if (afectado === 0) return;
+    const restantes = await this.prisma.usuarioRolSede.count({
+      where: {
+        rol: { codigo: 'administrador' },
+        sede: { activa: true },
+        usuario: { activo: true },
+        ...(excluir.usuarioId ? { usuarioId: { not: excluir.usuarioId } } : {}),
+        ...(excluir.asignacionId ? { id: { not: excluir.asignacionId } } : {}),
+      },
+    });
+    if (restantes === 0) throw new ConflictException(MENSAJES_USUARIO.ultimoAdministrador);
   }
 
   private noPropio(id: string, actor: Actor) {

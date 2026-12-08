@@ -64,3 +64,13 @@ export function permissionsOf(rol: string): Permission[] {
   if (!def) throw new Error(`Unknown role: ${rol}`);
   return def.permisos;
 }
+
+/** Permissions that open clinical content. */
+export const CLINICAL_PERMISSIONS: readonly string[] = ['hc.leer', 'hc.escribir', 'hc.firmar'];
+
+/**
+ * Roles that may never hold clinical permissions, whatever an administrator
+ * edits (plan: admisionista sees no clinical content; administrador only
+ * through audited exceptional access).
+ */
+export const ROLES_WITHOUT_CLINICAL_ACCESS: readonly string[] = ['administrador', 'admisionista'];

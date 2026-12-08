@@ -5,9 +5,8 @@ import { RequirePermissions } from '../access/permissions.guard.js';
 import { CurrentAuth, requestMeta, type AuthContext } from '../auth/decorators.js';
 import { UsuariosService, type Actor } from './usuarios.service.js';
 
-export const asignacionesSchema = z
-  .array(z.object({ rol: z.string().trim().min(1).max(50), sedeId: z.uuid() }))
-  .max(50);
+const asignacionSchema = z.object({ rol: z.string().trim().min(1).max(50), sedeId: z.uuid() });
+const asignacionesSchema = z.array(asignacionSchema).max(50);
 
 const crearSchema = z.object({
   usuario: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,50}$/),
@@ -87,5 +86,28 @@ export class UsuariosController {
   @HttpCode(200)
   restablecer2fa(@Param('id', ParseUUIDPipe) id: string, @CurrentAuth() auth: AuthContext, @Req() req: Request) {
     return this.usuarios.restablecer2fa(id, actorDe(auth, req));
+  }
+
+  @RequirePermissions('rol.gestionar')
+  @Post(':id/asignaciones')
+  agregarAsignacion(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body({ schema: asignacionSchema }) dto: z.infer<typeof asignacionSchema>,
+    @CurrentAuth() auth: AuthContext,
+    @Req() req: Request,
+  ) {
+    return this.usuarios.agregarAsignacion(id, dto, actorDe(auth, req));
+  }
+
+  @RequirePermissions('rol.gestionar')
+  @Post(':id/asignaciones/retirar')
+  @HttpCode(200)
+  retirarAsignacion(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body({ schema: asignacionSchema }) dto: z.infer<typeof asignacionSchema>,
+    @CurrentAuth() auth: AuthContext,
+    @Req() req: Request,
+  ) {
+    return this.usuarios.retirarAsignacion(id, dto, actorDe(auth, req));
   }
 }
