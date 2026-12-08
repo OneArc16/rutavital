@@ -12,6 +12,7 @@ import { PacientesModule } from './pacientes/pacientes.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { StorageModule } from './storage/object-store.service.js';
+import { TarifasModule } from './tarifas/tarifas.module.js';
 import { UsuariosModule } from './usuarios/usuarios.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -36,6 +37,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     PacientesModule,
     UsuariosModule,
     AdmisionesModule,
+    TarifasModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService, { provide: APP_PIPE, useValue: new StandardSchemaValidationPipe() }],

@@ -567,3 +567,57 @@ model ContratoServicio {
   @@id([contratoId, codigoCups])
   @@map("contrato_servicio")
 }
+
+enum TipoAfiliado {
+  cotizante
+  beneficiario
+
+  @@map("tipo_afiliado")
+}
+
+enum RangoIngreso {
+  A
+  B
+  C
+
+  @@map("rango_ingreso")
+}
+
+enum ConceptoCobro {
+  cuota_moderadora
+  copago
+
+  @@map("concepto_cobro")
+}
+
+/// Value of the UVB per year (fees for 2026 onward are expressed in UVB).
+model Uvb {
+  anio          Int      @id
+  valor         Decimal  @db.Decimal(12, 2)
+  norma         String
+  actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz
+
+  @@map("uvb")
+}
+
+/// Cuota moderadora and copago values per vigencia (plan: values live in tables, never in code).
+model TarifaModeradora {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  anio          Int
+  vigenciaDesde DateTime      @map("vigencia_desde") @db.Date
+  vigenciaHasta DateTime      @map("vigencia_hasta") @db.Date
+  regimen       Regimen
+  tipoAfiliado  TipoAfiliado  @map("tipo_afiliado")
+  rango         RangoIngreso
+  concepto      ConceptoCobro
+  /// Either valor_uvb (times the year's UVB) or valor_pesos when the Ministry publishes pesos.
+  valorUvb      Decimal?      @map("valor_uvb") @db.Decimal(10, 4)
+  valorPesos    Decimal?      @map("valor_pesos") @db.Decimal(14, 2)
+  topeEvento    Decimal?      @map("tope_evento") @db.Decimal(14, 2)
+  topeAnual     Decimal?      @map("tope_anual") @db.Decimal(14, 2)
+  creadoEn      DateTime      @default(now()) @map("creado_en") @db.Timestamptz
+  actualizadoEn DateTime      @updatedAt @map("actualizado_en") @db.Timestamptz
+
+  @@unique([anio, regimen, tipoAfiliado, rango, concepto])
+  @@map("tarifa_moderadora")
+}

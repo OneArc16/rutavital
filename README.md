@@ -77,6 +77,10 @@ Admissions are per sede (Row Level Security on `sede_id`; all queries go through
 
 `POST /contratos`, `GET /contratos`, `PATCH /contratos/:id` (permission `contrato.gestionar`, only for sedes the administrator manages): EPS, number, CUCON, modality (`capita`, `evento`, `pgp`), regime, validity, monthly value, sedes and covered CUPS. At activation, `GET /admisiones/:id/contratos?fechaAtencion=` lists the contracts in force for the patient's EPS and regime in the sede: one is taken automatically, several require `contratoId`, none means no contract (particular). The admission keeps a snapshot of the contract, its CUCON and modality.
 
+### Fees (cuota moderadora)
+
+Permission `tarifas.editar`; every change is audited. `PUT /tarifas/uvb/:anio` stores the year's UVB and its norm. `POST /tarifas`, `GET /tarifas?anio=`, `PATCH /tarifas/:id` manage rows per year, regime, affiliate type, income range and concept (`cuota_moderadora`, `copago`), with the value in UVB or in pesos and caps per event and per year; `valorCalculado` is pesos, or UVB × UVB rounded to the nearest hundred. `POST /tarifas/vigencias/:anio/siguiente` copies a year into the next one from 1 January. `GET /tarifas/estado` warns from 1 December when next year is missing.
+
 Supports live in object storage (bucket `S3_BUCKET`), never in the database; rows are per sede (RLS) and immutable for the API. The plan named MinIO, whose images are no longer published; any S3-compatible server works.
 
 ## Patients
