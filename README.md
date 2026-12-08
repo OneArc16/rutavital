@@ -78,6 +78,16 @@ pnpm catalog:import cie10 ~/descargas/cie10.csv --vigente-desde 2026-01-01 [--en
 
 Catalogs: `tipo-documento`, `divipola`, `cie10`, `cups`, `eps`, `ocupacion`. Files are CSV (`,` or `;`) with `codigo` and `nombre` columns (headers are matched ignoring case and accents); `divipola` also needs `departamento_codigo` and `departamento_nombre`, `eps` accepts `nit` and `regimenes`. Other columns are kept in `datos`. An import is all-or-nothing and audited; codes missing from a newer file are inactivated with `vigente_hasta`, never deleted.
 
+## Web app
+
+`pnpm dev:web` serves the app on http://localhost:5173 and proxies `/api` to the API (`API_URL`, default http://localhost:3000), rewriting the refresh cookie path to `/api/auth`. In production Nginx must do the same: `location /api/` → API and `proxy_cookie_path /auth /api/auth`.
+
+- The access token lives only in memory; the refresh token is the HttpOnly cookie. A 401 triggers one shared refresh and a retry.
+- Sign-in is a sequence of session states (login → 2FA code → forced password change → 2FA enrollment → sede), so no URL skips a step. The QR code is rendered in the browser.
+- Inactivity: successful authenticated requests restart the clock; a warning with a countdown and "Seguir conectado" appears at 55 minutes; the session closes at 60.
+- Validation rules (patients, password policy) come from `@rutavital/shared`, the same code the API runs.
+- Design tokens (plan palette, Inter, 8 px radius, 40 px controls) are in `apps/web/src/index.css`; the optional dark mode's contrast is not verified yet.
+
 ## Database roles
 
 - `DATABASE_MIGRATION_URL` — the owner; used only by the Prisma CLI (migrations, seed) and `db:app-role`.
