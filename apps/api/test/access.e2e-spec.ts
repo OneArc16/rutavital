@@ -3,6 +3,8 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { RequirePermissions } from '../src/access/permissions.guard.js';
 import { CurrentAuth, type AuthContext } from '../src/auth/decorators.js';
+import { PrismaClient } from '../src/generated/prisma/client.js';
+import { assertLeastPrivilege, createPrismaAdapter } from '../src/prisma/prisma.service.js';
 import { asOwner, createSede, createTestApp, createUser, grantRole, type TestContext } from './support/app.js';
 
 @Controller('test-access')
@@ -48,6 +50,18 @@ describe('access control (S1, S2)', () => {
         FROM pg_roles r, pg_tables t
         WHERE r.rolname = current_user AND t.tablename = 'auditoria'`;
       expect(row).toEqual({ rolsuper: false, owner: false });
+    });
+
+    it('refuses to start when DATABASE_URL is the owner or a superuser', async () => {
+      const owner = new PrismaClient({ adapter: createPrismaAdapter(process.env.TEST_DATABASE_MIGRATION_URL) });
+      try {
+        await expect(assertLeastPrivilege(owner)).rejects.toThrow(
+          'DATABASE_URL must use the least-privilege API role (pnpm db:app-role), not the owner or a superuser',
+        );
+      } finally {
+        await owner.$disconnect();
+      }
+      await expect(ctx.prisma.onModuleInit()).resolves.toBeUndefined();
     });
 
     it('cannot physically delete users', async () => {
