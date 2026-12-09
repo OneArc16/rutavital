@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import { randomUUID } from 'node:crypto';
 import { AuditService } from '../audit/audit.service.js';
@@ -98,6 +98,61 @@ export class ImportacionesService {
       rechazadas,
       errores: errores.slice(0, ERRORES_EN_RESPUESTA),
     };
+  }
+
+  /** Step 4: starts background processing; existing patients are skipped or have their contact updated. */
+  async confirmar(id: string, duplicados: 'omitir' | 'actualizar', actor: Actor, encolar: (loteId: string) => Promise<void>) {
+    const { count } = await this.prisma.loteImportacion.updateMany({
+      where: { id, estado: 'borrador' },
+      data: { estado: 'en_proceso', opcionDuplicados: duplicados },
+    });
+    if (count !== 1) {
+      if (!(await this.prisma.loteImportacion.findUnique({ where: { id }, select: { id: true } }))) {
+        throw new NotFoundException('Lote no encontrado.');
+      }
+      throw new ConflictException('El lote ya fue confirmado.');
+    }
+    await this.audit.record({
+      accion: 'importar',
+      entidad: 'lote_importacion',
+      entidadId: id,
+      usuarioId: actor.usuarioId,
+      sedeId: actor.sedeId,
+      ip: actor.ip,
+      userAgent: actor.userAgent,
+      detalle: { paso: 'confirmacion', duplicados },
+    });
+    await encolar(id);
+    return this.estado(id);
+  }
+
+  async estado(id: string) {
+    const lote = await this.prisma.loteImportacion.findUnique({ where: { id } });
+    if (!lote) throw new NotFoundException('Lote no encontrado.');
+    const { claveObjeto: _c, ...resto } = lote;
+    return resto;
+  }
+
+  listar() {
+    return this.prisma.loteImportacion.findMany({
+      where: { tipo: 'pacientes' },
+      orderBy: { creadoEn: 'desc' },
+      take: 50,
+      omit: { claveObjeto: true },
+    });
+  }
+
+  /** Rejected rows as Excel (plan: "un Excel de errores descargable"). */
+  async erroresXlsx(id: string): Promise<Buffer> {
+    await this.estado(id);
+    const errores = await this.prisma.loteError.findMany({ where: { loteId: id }, orderBy: [{ fila: 'asc' }, { id: 'asc' }] });
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Errores');
+    ws.addRow(['fila', 'campo', 'mensaje']);
+    ws.getRow(1).font = { bold: true };
+    for (const e of errores) ws.addRow([e.fila, e.campo, e.mensaje]);
+    ws.columns = [{ width: 8 }, { width: 24 }, { width: 80 }];
+    return Buffer.from(await wb.xlsx.writeBuffer());
   }
 
   async catalogos(): Promise<Catalogos> {

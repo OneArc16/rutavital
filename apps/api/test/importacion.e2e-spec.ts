@@ -188,4 +188,102 @@ describe('bulk patient import: template and preview (Fase 2 T8)', () => {
     const res = await previsualizar(await xlsx([fila()]), 'p.xlsx', { Authorization: `Bearer ${body.accessToken as string}`, 'x-sede-id': sede });
     expect(res.status).toBe(403);
   });
+
+  describe('confirmation and background processing', () => {
+    async function esperar(id: string) {
+      for (let i = 0; i < 60; i++) {
+        const { body } = await http().get(`/importaciones/pacientes/${id}`).set(headers);
+        if (body.estado !== 'en_proceso') return body;
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      throw new Error('import did not finish');
+    }
+
+    async function existenteCon(telefono: string) {
+      const f = fila({ telefono: '3209998877' });
+      await ctx.prisma.paciente.create({
+        data: {
+          tipoDoc: 'CC',
+          numDoc: f.num_doc as string,
+          nombres: 'Ya',
+          apellidos: 'Existe',
+          fechaNacimiento: new Date('1985-05-20T00:00:00Z'),
+          sexoBiologico: 'M',
+          regimen: 'contributivo',
+          epsCodigo: TEST_EPS,
+          etnia: 'ninguna',
+          discapacidad: 'ninguna',
+          municipioDivipola: TEST_MUNICIPIO,
+          zona: 'U',
+          telefono,
+          autorizacionDatosEn: new Date(),
+        },
+      });
+      return f;
+    }
+
+    it('creates new patients in the background and skips existing ones (omitir)', async () => {
+      const nuevo1 = fila();
+      const menor = fila({
+        fecha_nacimiento: new Date(Date.UTC(2019, 5, 1)),
+        acompanante_nombre: 'Rosa Ochoa',
+        acompanante_parentesco: 'madre',
+        acompanante_telefono: '3004445566',
+      });
+      const existente = await existenteCon('3101112222');
+      const { body: preview } = await previsualizar(await xlsx([nuevo1, menor, existente, fila({ municipio: '00000' })]));
+
+      const res = await http().post(`/importaciones/pacientes/${preview.id as string}/confirmar`).set(headers).send({ duplicados: 'omitir' });
+      expect(res.status).toBe(202);
+      expect(res.body.estado).toBe('en_proceso');
+
+      const lote = await esperar(preview.id);
+      expect(lote).toMatchObject({ estado: 'completado', creados: 2, actualizados: 0, omitidos: 1, rechazadas: 1 });
+      const creado = await ctx.prisma.paciente.findUniqueOrThrow({
+        where: { tipoDoc_numDoc: { tipoDoc: 'CC', numDoc: menor.num_doc as string } },
+        include: { acompanantes: true },
+      });
+      expect(creado.acompanantes.map((a) => a.nombre)).toEqual(['Rosa Ochoa']);
+      const intacto = await ctx.prisma.paciente.findUniqueOrThrow({ where: { tipoDoc_numDoc: { tipoDoc: 'CC', numDoc: existente.num_doc as string } } });
+      expect(intacto.telefono).toBe('3101112222');
+    });
+
+    it('updates only the contact data of existing patients (actualizar)', async () => {
+      const existente = await existenteCon('3101112222');
+      const { body: preview } = await previsualizar(await xlsx([{ ...existente, nombres: 'Otro Nombre' }]));
+      await http().post(`/importaciones/pacientes/${preview.id as string}/confirmar`).set(headers).send({ duplicados: 'actualizar' });
+
+      expect(await esperar(preview.id)).toMatchObject({ estado: 'completado', creados: 0, actualizados: 1 });
+      const p = await ctx.prisma.paciente.findUniqueOrThrow({ where: { tipoDoc_numDoc: { tipoDoc: 'CC', numDoc: existente.num_doc as string } } });
+      expect(p).toMatchObject({ telefono: '3209998877', nombres: 'Ya' });
+    });
+
+    it('confirms a batch only once', async () => {
+      const { body: preview } = await previsualizar(await xlsx([fila()]));
+      await http().post(`/importaciones/pacientes/${preview.id as string}/confirmar`).set(headers).send({ duplicados: 'omitir' });
+      const again = await http().post(`/importaciones/pacientes/${preview.id as string}/confirmar`).set(headers).send({ duplicados: 'omitir' });
+      expect(again.status).toBe(409);
+      expect(again.body.message).toBe('El lote ya fue confirmado.');
+      await esperar(preview.id);
+    });
+
+    it('downloads the rejected rows as Excel', async () => {
+      const { body: preview } = await previsualizar(await xlsx([fila(), fila({ municipio: '00000' })]));
+      const res = await http()
+        .get(`/importaciones/pacientes/${preview.id as string}/errores`)
+        .set(headers)
+        .buffer(true)
+        .parse((r, cb) => {
+          const chunks: Buffer[] = [];
+          r.on('data', (c: Buffer) => chunks.push(c));
+          r.on('end', () => cb(null, Buffer.concat(chunks)));
+        });
+      expect(res.status).toBe(200);
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(res.body as unknown as ArrayBuffer);
+      const ws = wb.worksheets[0];
+      expect((ws.getRow(1).values as string[]).slice(1)).toEqual(['fila', 'campo', 'mensaje']);
+      expect((ws.getRow(2).values as unknown[]).slice(1)).toEqual([3, 'municipio', 'El municipio no existe en DIVIPOLA o no está vigente.']);
+    });
+  });
 });
