@@ -125,6 +125,8 @@ pnpm catalog:import cie10 ~/descargas/cie10.csv --vigente-desde 2026-01-01 [--en
 
 Catalogs: `tipo-documento`, `divipola`, `cie10`, `cups`, `eps`, `ocupacion`. Files are CSV (`,` or `;`) with `codigo` and `nombre` columns (headers are matched ignoring case and accents); `divipola` also needs `departamento_codigo` and `departamento_nombre`, `eps` accepts `nit` and `regimenes`. Other columns are kept in `datos`. An import is all-or-nothing and audited; codes missing from a newer file are inactivated with `vigente_hasta`, never deleted.
 
+`GET /catalogos/:tipo?q=` (any signed-in user) returns the codes in force for form selectors: `tipo-documento` and `eps` as whole lists by name, `divipola` searched by name or code prefix (50 results, with `departamentoNombre`). Other catalogs answer 404.
+
 ## Web app
 
 `pnpm dev:web` serves the app on http://localhost:5173 and proxies `/api` to the API (`API_URL`, default http://localhost:3000), rewriting the refresh cookie path to `/api/auth`. In production Nginx must do the same: `location /api/` → API and `proxy_cookie_path /auth /api/auth`.
