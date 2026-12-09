@@ -5,6 +5,8 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AgendaPage } from './agenda/AgendaPage';
 import { AppShell } from './app/AppShell';
 import { InicioPage } from './app/InicioPage';
+import { PacienteFormPage } from './pacientes/PacienteFormPage';
+import { PacientesPage } from './pacientes/PacientesPage';
 import { usePermisos } from './app/modulos';
 import { ApiError } from './lib/api';
 import { useAuth } from './auth/auth';
@@ -53,6 +55,32 @@ function Pantalla() {
                   </ConPermiso>
                 }
               />
+              <Route path="pacientes">
+                <Route
+                  index
+                  element={
+                    <ConPermiso permiso="paciente.leer">
+                      <PacientesPage />
+                    </ConPermiso>
+                  }
+                />
+                <Route
+                  path="nuevo"
+                  element={
+                    <ConPermiso permiso="paciente.crear">
+                      <PacienteFormPage modo="nuevo" />
+                    </ConPermiso>
+                  }
+                />
+                <Route
+                  path="editar"
+                  element={
+                    <ConPermiso permiso="paciente.editar">
+                      <PacienteFormPage modo="editar" />
+                    </ConPermiso>
+                  }
+                />
+              </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

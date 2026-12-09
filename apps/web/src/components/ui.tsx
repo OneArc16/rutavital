@@ -1,5 +1,12 @@
 import { CircleAlert, CircleCheck, LoaderCircle } from 'lucide-react';
-import { forwardRef, useId, type ComponentPropsWithRef, type InputHTMLAttributes, type ReactNode } from 'react';
+import {
+  forwardRef,
+  useId,
+  type ComponentPropsWithRef,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+} from 'react';
 
 type Variant = 'primario' | 'contorno' | 'fantasma';
 
@@ -57,6 +64,38 @@ export const Field = forwardRef<
           {ayuda}
         </p>
       )}
+      {error && (
+        <p id={`${id}-error`} className="text-sm text-peligro">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+});
+
+/** Native select with the same label, error and height as `Field`. */
+export const Select = forwardRef<
+  HTMLSelectElement,
+  SelectHTMLAttributes<HTMLSelectElement> & { label: string; error?: string; children: ReactNode }
+>(function Select({ label, error, className = '', children, ...props }, ref) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-sm font-medium text-texto">
+        {label}
+      </label>
+      <select
+        {...props}
+        ref={ref}
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        className={`min-h-10 rounded-control border bg-superficie px-3 text-base text-texto ${
+          error ? 'border-peligro' : 'border-borde'
+        } ${className}`}
+      >
+        {children}
+      </select>
       {error && (
         <p id={`${id}-error`} className="text-sm text-peligro">
           {error}

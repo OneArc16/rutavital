@@ -135,6 +135,7 @@ Catalogs: `tipo-documento`, `divipola`, `cie10`, `cups`, `eps`, `ocupacion`. Fil
 - Sign-in is a sequence of session states (login → 2FA code → forced password change → 2FA enrollment → sede), so no URL skips a step. The QR code is rendered in the browser.
 - Inactivity: successful authenticated requests restart the clock; a warning with a countdown and "Seguir conectado" appears at 55 minutes; the session closes at 60.
 - Validation rules (patients, password policy) come from `@rutavital/shared`, the same code the API runs.
+- Patients (`/pacientes`): search by document; when nobody has it, "Registrar paciente" opens the form with the document filled in. Registration checks the shared rules before sending (EPS unless uninsured, companion for minors, data-processing authorization); edition sends only the fields that changed. Companions are added only at registration for now.
 - Design tokens (plan palette, Inter, 8 px radius, 40 px controls) are in `apps/web/src/index.css`; the optional dark mode's contrast is not verified yet.
 
 ## Database roles
