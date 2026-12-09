@@ -1,4 +1,12 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { LoaderCircle } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { AgendaPage } from './agenda/AgendaPage';
+import { AppShell } from './app/AppShell';
+import { InicioPage } from './app/InicioPage';
+import { usePermisos } from './app/modulos';
+import { ApiError } from './lib/api';
 import { useAuth } from './auth/auth';
 import { AuthProvider } from './auth/AuthContext';
 import {
@@ -9,7 +17,6 @@ import {
   LoginScreen,
   SinSedesScreen,
 } from './auth/screens';
-import { Inicio } from './Inicio';
 
 function Pantalla() {
   const { estado } = useAuth();
@@ -33,14 +40,51 @@ function Pantalla() {
     case 'sinSedes':
       return <SinSedesScreen />;
     case 'listo':
-      return <Inicio usuario={estado.usuario} sede={estado.sede} />;
+      return (
+        <BrowserRouter>
+          <Routes>
+            <Route element={<AppShell usuario={estado.usuario} sede={estado.sede} sedes={estado.sedes} />}>
+              <Route index element={<InicioPage />} />
+              <Route
+                path="agenda"
+                element={
+                  <ConPermiso permiso="agenda.leer">
+                    <AgendaPage />
+                  </ConPermiso>
+                }
+              />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      );
   }
 }
 
+/** A page the user may not open in the active sede sends them home (the API refuses it anyway). */
+function ConPermiso({ permiso, children }: { permiso: string; children: ReactNode }) {
+  return usePermisos().has(permiso) ? children : <Navigate to="/" replace />;
+}
+
+function nuevoQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: 30_000,
+        // Client errors (4xx) do not get better by retrying.
+        retry: (intentos, error) => !(error instanceof ApiError && error.status < 500) && intentos < 2,
+      },
+    },
+  });
+}
+
 export default function App() {
+  const [queryClient] = useState(nuevoQueryClient);
   return (
-    <AuthProvider>
-      <Pantalla />
-    </AuthProvider>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <Pantalla />
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }

@@ -54,7 +54,7 @@ describe('sign-in flow (S4, S5)', () => {
     await iniciarSesion();
 
     expect(await screen.findByText(/María García/)).toBeInTheDocument();
-    expect(screen.getByText('Sede Centro')).toBeInTheDocument();
+    expect(screen.getAllByText('Sede Centro').length).toBeGreaterThan(0);
     expect(session.accessToken()).toBe('tok');
     expect(session.sede()).toBe('a');
   });
@@ -145,7 +145,7 @@ describe('sign-in flow (S4, S5)', () => {
 
     await user.click(await screen.findByRole('button', { name: /Sede Norte/ }));
     await waitFor(() => expect(session.sede()).toBe('b'));
-    expect(await screen.findByText('Sede Norte')).toBeInTheDocument();
+    expect((await screen.findAllByText('Sede Norte')).length).toBeGreaterThan(0);
   });
 
   it('explains when the user has no sede assigned', async () => {
