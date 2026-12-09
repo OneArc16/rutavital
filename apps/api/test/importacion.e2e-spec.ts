@@ -1,0 +1,191 @@
+import ExcelJS from 'exceljs';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { adminSession, createTestApp, createUser, grantRole, TEST_EPS, TEST_MUNICIPIO, type TestContext } from './support/app.js';
+
+const COLUMNAS = [
+  'tipo_doc',
+  'num_doc',
+  'nombres',
+  'apellidos',
+  'fecha_nacimiento',
+  'sexo_biologico',
+  'regimen',
+  'tipo_afiliado',
+  'rango_ingreso',
+  'eps_codigo',
+  'etnia',
+  'discapacidad',
+  'municipio',
+  'zona',
+  'telefono',
+  'autoriza_datos',
+  'acompanante_nombre',
+  'acompanante_parentesco',
+  'acompanante_telefono',
+];
+
+let seq = 0;
+const doc = () => `IM${Date.now().toString().slice(-7)}${(seq += 1)}`;
+
+function fila(extra: Record<string, string | Date> = {}): Record<string, string | Date> {
+  const base: Record<string, string | Date> = {
+    tipo_doc: 'CC',
+    num_doc: doc(),
+    nombres: 'Carmen',
+    apellidos: 'Ochoa',
+    fecha_nacimiento: new Date(Date.UTC(1985, 4, 20)),
+    sexo_biologico: 'M',
+    regimen: 'contributivo',
+    tipo_afiliado: 'cotizante',
+    rango_ingreso: 'B',
+    eps_codigo: TEST_EPS,
+    etnia: 'ninguna',
+    discapacidad: 'ninguna',
+    municipio: TEST_MUNICIPIO,
+    zona: 'U',
+    telefono: '3001112233',
+    autoriza_datos: 'SI',
+  };
+  return { ...base, ...extra };
+}
+
+async function xlsx(filas: Record<string, string | Date>[]): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Pacientes');
+  ws.addRow(COLUMNAS);
+  for (const f of filas) ws.addRow(COLUMNAS.map((c) => f[c] ?? ''));
+  return Buffer.from(await wb.xlsx.writeBuffer()) as unknown as Buffer;
+}
+
+describe('bulk patient import: template and preview (Fase 2 T8)', () => {
+  let ctx: TestContext;
+  let http: () => ReturnType<typeof request>;
+  let headers: Record<string, string>;
+
+  beforeAll(async () => {
+    ctx = await createTestApp();
+    http = () => request(ctx.app.getHttpServer() as App);
+    ({ headers } = await adminSession(ctx));
+  });
+
+  afterAll(async () => {
+    await ctx.app.close();
+  });
+
+  const previsualizar = (archivo: Buffer, nombre = 'pacientes.xlsx', h = headers) =>
+    http().post('/importaciones/pacientes').set(h).attach('archivo', archivo, nombre);
+
+  it('downloads the Excel template with the exact columns and an instructions sheet', async () => {
+    const res = await http()
+      .get('/importaciones/pacientes/plantilla')
+      .set(headers)
+      .buffer(true)
+      .parse((r, cb) => {
+        const chunks: Buffer[] = [];
+        r.on('data', (c: Buffer) => chunks.push(c));
+        r.on('end', () => cb(null, Buffer.concat(chunks)));
+      });
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('spreadsheetml');
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(res.body as unknown as ArrayBuffer);
+    const encabezados = (wb.getWorksheet('Pacientes')!.getRow(1).values as string[]).slice(1);
+    expect(encabezados).toEqual(expect.arrayContaining(COLUMNAS));
+    expect(wb.getWorksheet('Instrucciones')).toBeDefined();
+  });
+
+  it('previews an Excel file without saving any patient', async () => {
+    const existente = fila();
+    await http()
+      .post('/importaciones/pacientes')
+      .set(headers)
+      .attach('archivo', await xlsx([existente]), 'previo.xlsx');
+    // Register the "existing" patient directly.
+    await ctx.prisma.paciente.create({
+      data: {
+        tipoDoc: 'CC',
+        numDoc: existente.num_doc as string,
+        nombres: 'Ya',
+        apellidos: 'Existe',
+        fechaNacimiento: new Date('1985-05-20T00:00:00Z'),
+        sexoBiologico: 'M',
+        regimen: 'contributivo',
+        epsCodigo: TEST_EPS,
+        etnia: 'ninguna',
+        discapacidad: 'ninguna',
+        municipioDivipola: TEST_MUNICIPIO,
+        zona: 'U',
+        autorizacionDatosEn: new Date(),
+      },
+    });
+    const antes = await ctx.prisma.paciente.count();
+
+    const res = await previsualizar(await xlsx([fila(), fila(), existente]));
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({
+      estado: 'borrador',
+      archivo: 'pacientes.xlsx',
+      totalFilas: 3,
+      validas: 3,
+      nuevas: 2,
+      existentes: 1,
+      rechazadas: 0,
+      errores: [],
+    });
+    expect(await ctx.prisma.paciente.count()).toBe(antes);
+  });
+
+  it('reports every invalid row with its line and column', async () => {
+    const repetido = fila();
+    const res = await previsualizar(
+      await xlsx([
+        fila({ fecha_nacimiento: '2026-02-30' }),
+        fila({ municipio: '00000' }),
+        fila({ fecha_nacimiento: new Date(Date.UTC(2020, 0, 1)) }),
+        repetido,
+        { ...repetido },
+        fila({ autoriza_datos: 'NO' }),
+      ]),
+    );
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ totalFilas: 6, validas: 1, rechazadas: 5 });
+    expect(res.body.errores).toEqual(
+      expect.arrayContaining([
+        { fila: 2, campo: 'fecha_nacimiento', mensaje: 'Fecha inválida (use AAAA-MM-DD).' },
+        { fila: 3, campo: 'municipio', mensaje: 'El municipio no existe en DIVIPOLA o no está vigente.' },
+        { fila: 4, campo: 'acompanante_nombre', mensaje: 'Los menores de 18 años requieren acompañante.' },
+        { fila: 6, campo: 'num_doc', mensaje: 'Documento repetido en el archivo (fila 5).' },
+        { fila: 7, campo: 'autoriza_datos', mensaje: 'Debe registrar la autorización de tratamiento de datos personales.' },
+      ]),
+    );
+  });
+
+  it('accepts a minor with a companion, and CSV files', async () => {
+    const menor = fila({
+      fecha_nacimiento: new Date(Date.UTC(2020, 0, 1)),
+      acompanante_nombre: 'Rosa Ochoa',
+      acompanante_parentesco: 'madre',
+      acompanante_telefono: '3004445566',
+    });
+    expect((await previsualizar(await xlsx([menor]))).body).toMatchObject({ validas: 1, rechazadas: 0 });
+
+    const csv = [COLUMNAS.join(';'), COLUMNAS.map((c) => {
+      const v = fila({ fecha_nacimiento: '1990-01-15' })[c];
+      return v instanceof Date ? v.toISOString().slice(0, 10) : (v ?? '');
+    }).join(';')].join('\n');
+    expect((await previsualizar(Buffer.from(csv), 'pacientes.csv')).body).toMatchObject({ validas: 1, rechazadas: 0 });
+  });
+
+  it('rejects unsupported files and requires paciente.importar', async () => {
+    const pdf = await previsualizar(Buffer.from('%PDF-1.7'), 'pacientes.pdf');
+    expect(pdf.status).toBe(400);
+    expect(pdf.body.message).toBe('Use un archivo .xlsx o .csv.');
+
+    const clerk = await createUser(ctx.prisma);
+    const sede = await grantRole(ctx.prisma, clerk.id, 'admisionista');
+    const { body } = await http().post('/auth/login').send({ usuario: clerk.usuario, password: clerk.password });
+    const res = await previsualizar(await xlsx([fila()]), 'p.xlsx', { Authorization: `Bearer ${body.accessToken as string}`, 'x-sede-id': sede });
+    expect(res.status).toBe(403);
+  });
+});

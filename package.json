@@ -19,5 +19,11 @@
     "dev:api": "pnpm --filter @rutavital/api start:dev",
     "dev:web": "pnpm --filter @rutavital/web dev",
     "admin:bootstrap": "pnpm --filter @rutavital/api exec tsx src/usuarios/bootstrap.cli.ts"
+  },
+  "pnpm": {
+    "overrides": {
+      "exceljs>unzipper": "0.12.5",
+      "exceljs>uuid": "11.1.1"
+    }
   }
 }

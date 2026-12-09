@@ -801,3 +801,66 @@ model NovedadCapita {
   @@index([admisionId])
   @@map("novedad_capita")
 }
+
+enum TipoImportacion {
+  pacientes
+
+  @@map("tipo_importacion")
+}
+
+enum EstadoLote {
+  borrador
+  en_proceso
+  completado
+  fallido
+  revertido
+
+  @@map("estado_lote")
+}
+
+enum OpcionDuplicados {
+  omitir
+  actualizar
+
+  @@map("opcion_duplicados")
+}
+
+/// Bulk import batch (plan: preview without saving, confirm, background processing, revert).
+model LoteImportacion {
+  id               String            @id @default(uuid(7)) @db.Uuid
+  tipo             TipoImportacion
+  archivo          String
+  /// Uploaded file in object storage, kept to process it on confirmation.
+  claveObjeto      String            @map("clave_objeto")
+  estado           EstadoLote        @default(borrador)
+  totalFilas       Int               @map("total_filas")
+  validas          Int
+  existentes       Int
+  rechazadas       Int
+  opcionDuplicados OpcionDuplicados? @map("opcion_duplicados")
+  creados          Int               @default(0)
+  actualizados     Int               @default(0)
+  omitidos         Int               @default(0)
+  error            String?
+  usuarioId        String            @map("usuario_id") @db.Uuid
+  sedeId           String?           @map("sede_id") @db.Uuid
+  creadoEn         DateTime          @default(now()) @map("creado_en") @db.Timestamptz
+  procesadoEn      DateTime?         @map("procesado_en") @db.Timestamptz
+  revertidoEn      DateTime?         @map("revertido_en") @db.Timestamptz
+  errores          LoteError[]
+
+  @@index([tipo, creadoEn])
+  @@map("lote_importacion")
+}
+
+model LoteError {
+  id      BigInt          @id @default(autoincrement())
+  loteId  String          @map("lote_id") @db.Uuid
+  fila    Int
+  campo   String
+  mensaje String
+  lote    LoteImportacion @relation(fields: [loteId], references: [id], onDelete: Restrict)
+
+  @@index([loteId, fila])
+  @@map("lote_error")
+}
