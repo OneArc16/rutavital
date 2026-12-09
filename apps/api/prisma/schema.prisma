@@ -361,6 +361,9 @@ model Paciente {
   /// Ley 1581: when the data-processing authorization was recorded.
   autorizacionDatosEn DateTime              @map("autorizacion_datos_en") @db.Timestamptz
   creadoPorId         String?               @map("creado_por_id") @db.Uuid
+  /// Import batch that created this patient; set once, a trigger forbids changing it.
+  loteId              String?               @map("lote_id") @db.Uuid
+  lote                LoteImportacion?      @relation(fields: [loteId], references: [id], onDelete: Restrict)
   creadoEn            DateTime              @default(now()) @map("creado_en") @db.Timestamptz
   actualizadoEn       DateTime              @updatedAt @map("actualizado_en") @db.Timestamptz
   tipoDocumento       CatalogoTipoDocumento @relation(fields: [tipoDoc], references: [codigo])
@@ -372,6 +375,7 @@ model Paciente {
 
   @@unique([tipoDoc, numDoc])
   @@index([apellidos, nombres])
+  @@index([loteId])
   @@map("paciente")
 }
 
@@ -849,6 +853,7 @@ model LoteImportacion {
   revertidoEn      DateTime?         @map("revertido_en") @db.Timestamptz
   errores          LoteError[]
   registros        LoteRegistro[]
+  pacientes        Paciente[]
 
   @@index([tipo, creadoEn])
   @@map("lote_importacion")

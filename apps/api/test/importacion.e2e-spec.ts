@@ -1,6 +1,8 @@
 import ExcelJS from 'exceljs';
+import { vi } from 'vitest';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { ProcesadorImportacion } from '../src/importaciones/procesador.js';
 import { adminSession, createSede, createTestApp, createUser, grantRole, TEST_EPS, TEST_MUNICIPIO, type TestContext } from './support/app.js';
 
 const COLUMNAS = [
@@ -350,12 +352,82 @@ describe('bulk patient import: template and preview (Fase 2 T8)', () => {
       expect(await buscar(nuevo.num_doc as string)).not.toBeNull();
     });
 
+    async function pacienteAjeno() {
+      const f = fila();
+      return ctx.prisma.paciente.create({
+        data: {
+          tipoDoc: 'CC',
+          numDoc: f.num_doc as string,
+          nombres: 'Sin',
+          apellidos: 'Lote',
+          fechaNacimiento: new Date('1980-01-01T00:00:00Z'),
+          sexoBiologico: 'H',
+          regimen: 'contributivo',
+          epsCodigo: TEST_EPS,
+          etnia: 'ninguna',
+          discapacidad: 'ninguna',
+          municipioDivipola: TEST_MUNICIPIO,
+          zona: 'U',
+          autorizacionDatosEn: new Date(),
+        },
+      });
+    }
+
+    it('deletes only the patients the batch created, even with a forged batch record', async () => {
+      const ajeno = await pacienteAjeno();
+      const nuevo = fila();
+      const id = await procesado([nuevo]);
+      expect((await buscar(nuevo.num_doc as string))?.loteId).toBe(id);
+      // The API role can insert batch records; that must not reach other patients.
+      await ctx.prisma.loteRegistro.create({ data: { loteId: id, pacienteId: ajeno.id, accion: 'creado' } });
+
+      const res = await http().post(`/importaciones/pacientes/${id}/revertir`).set(headers);
+      expect(res.status).toBe(200);
+      expect(res.body.eliminados).toBe(1);
+      expect(await buscar(nuevo.num_doc as string)).toBeNull();
+      expect(await buscar(ajeno.numDoc)).not.toBeNull();
+    });
+
+    it('never lets a patient change its batch', async () => {
+      const ajeno = await pacienteAjeno();
+      const id = await procesado([fila()]);
+      await expect(ctx.prisma.paciente.update({ where: { id: ajeno.id }, data: { loteId: id } })).rejects.toThrow(/lote_inmutable/);
+    });
+
+    it('lets a batch that failed partway be reverted, with the totals it really wrote', async () => {
+      const proc = ctx.app.get(ProcesadorImportacion) as unknown as { crear: (...a: unknown[]) => Promise<string> };
+      const original = proc.crear.bind(proc);
+      let n = 0;
+      const espia = vi.spyOn(proc, 'crear').mockImplementation(async (...a: unknown[]) => {
+        n += 1;
+        if (n > 200) throw new Error('fallo interno en /srv/app/procesador.ts:93');
+        return original(...a);
+      });
+      try {
+        const id = await procesado(Array.from({ length: 250 }, () => fila()));
+        const { body: lote } = await http().get(`/importaciones/pacientes/${id}`).set(headers);
+        expect(lote).toMatchObject({
+          estado: 'fallido',
+          creados: 200,
+          error: 'El procesamiento se interrumpió. Revierta el lote y vuelva a importar el archivo.',
+        });
+        expect(await ctx.prisma.paciente.count({ where: { loteId: id } })).toBe(200);
+
+        const res = await http().post(`/importaciones/pacientes/${id}/revertir`).set(headers);
+        expect(res.status).toBe(200);
+        expect(res.body).toMatchObject({ estado: 'revertido', eliminados: 200 });
+        expect(await ctx.prisma.paciente.count({ where: { loteId: id } })).toBe(0);
+      } finally {
+        espia.mockRestore();
+      }
+    });
+
     it('reverts a batch only once, and only when completed', async () => {
       const id = await procesado([fila()]);
       expect((await http().post(`/importaciones/pacientes/${id}/revertir`).set(headers)).status).toBe(200);
       const again = await http().post(`/importaciones/pacientes/${id}/revertir`).set(headers);
       expect(again.status).toBe(409);
-      expect(again.body.message).toBe('Solo se revierte un lote completado.');
+      expect(again.body.message).toBe('Solo se revierte un lote completado o fallido.');
 
       const { body: borrador } = await previsualizar(await xlsx([fila()]));
       expect((await http().post(`/importaciones/pacientes/${borrador.id as string}/revertir`).set(headers)).status).toBe(409);
