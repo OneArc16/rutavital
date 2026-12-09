@@ -155,6 +155,35 @@ export class ImportacionesService {
     return Buffer.from(await wb.xlsx.writeBuffer());
   }
 
+  /**
+   * Step 5: reverts a completed batch while none of its patients has an
+   * attention. Runs as one database function (the only path that removes patients).
+   */
+  async revertir(id: string, actor: Actor) {
+    let resultado: { eliminados: number; restaurados: number };
+    try {
+      [resultado] = await this.prisma.$queryRaw<{ eliminados: number; restaurados: number }[]>`
+        SELECT eliminados, restaurados FROM revertir_lote_pacientes(${id}::uuid)`;
+    } catch (error) {
+      const texto = error instanceof Error ? error.message : '';
+      if (texto.includes('lote_no_encontrado')) throw new NotFoundException('Lote no encontrado.');
+      if (texto.includes('lote_con_atenciones')) throw new ConflictException('No se puede revertir: hay pacientes del lote con atenciones.');
+      if (texto.includes('lote_no_completado')) throw new ConflictException('Solo se revierte un lote completado.');
+      throw error;
+    }
+    await this.audit.record({
+      accion: 'importar',
+      entidad: 'lote_importacion',
+      entidadId: id,
+      usuarioId: actor.usuarioId,
+      sedeId: actor.sedeId,
+      ip: actor.ip,
+      userAgent: actor.userAgent,
+      detalle: { paso: 'reversion', ...resultado },
+    });
+    return { ...(await this.estado(id)), ...resultado };
+  }
+
   async catalogos(): Promise<Catalogos> {
     const [tiposDoc, municipios, eps] = await Promise.all([
       this.prisma.catalogoTipoDocumento.findMany({ where: { activo: true }, select: { codigo: true } }),

@@ -111,6 +111,10 @@ Patients belong to the institution (not to a sede); every action is audited with
 
 Validation lives in `packages/shared` (`@rutavital/shared`) and is the same in the web app and the API. Build it with `pnpm --filter @rutavital/shared build` (the API's `build` and `start:dev` do it for you).
 
+### Bulk patient import
+
+Permission `paciente.importar`. `GET /importaciones/pacientes/plantilla` downloads the Excel template (sheet "Pacientes" plus "Instrucciones"). `POST /importaciones/pacientes` (multipart `archivo`, .xlsx or .csv) validates every row with the same rules as one-by-one registration, official catalogs and duplicates in the file, saves no patient and returns a draft batch with the errors. `POST /importaciones/pacientes/:id/confirmar` `{ duplicados: omitir | actualizar }` processes it in the background (BullMQ on Redis): new patients are created; existing ones are skipped or get only their contact data updated. `GET /importaciones/pacientes/:id` shows status and totals, `GET …/:id/errores` returns the rejected rows as Excel, and `POST …/:id/revertir` reverts a completed batch while none of its patients has an attention (removes the patients it created, restores the contacts it changed) through a database function, the only path that deletes patients.
+
 ## Official catalogs
 
 CIE-10, CUPS, DIVIPOLA, EPS, document types and occupations live in `catalogo_*` tables and are loaded from official files, never from code:

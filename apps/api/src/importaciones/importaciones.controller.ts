@@ -63,4 +63,11 @@ export class ImportacionesController {
       disposition: `attachment; filename="errores-${id}.xlsx"`,
     });
   }
+
+  /** Step 5: reverts the whole batch while its patients have no attentions (plan). */
+  @Post(':id/revertir')
+  @HttpCode(200)
+  revertir(@Param('id', ParseUUIDPipe) id: string, @CurrentAuth() auth: AuthContext, @Req() req: Request) {
+    return this.importaciones.revertir(id, actor(auth, req));
+  }
 }

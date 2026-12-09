@@ -1,7 +1,7 @@
 import ExcelJS from 'exceljs';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { adminSession, createTestApp, createUser, grantRole, TEST_EPS, TEST_MUNICIPIO, type TestContext } from './support/app.js';
+import { adminSession, createSede, createTestApp, createUser, grantRole, TEST_EPS, TEST_MUNICIPIO, type TestContext } from './support/app.js';
 
 const COLUMNAS = [
   'tipo_doc',
@@ -284,6 +284,81 @@ describe('bulk patient import: template and preview (Fase 2 T8)', () => {
       const ws = wb.worksheets[0];
       expect((ws.getRow(1).values as string[]).slice(1)).toEqual(['fila', 'campo', 'mensaje']);
       expect((ws.getRow(2).values as unknown[]).slice(1)).toEqual([3, 'municipio', 'El municipio no existe en DIVIPOLA o no está vigente.']);
+    });
+  });
+
+  describe('revert', () => {
+    async function procesado(filas: Record<string, string | Date>[], duplicados: 'omitir' | 'actualizar' = 'actualizar') {
+      const { body: preview } = await previsualizar(await xlsx(filas));
+      await http().post(`/importaciones/pacientes/${preview.id as string}/confirmar`).set(headers).send({ duplicados });
+      for (let i = 0; i < 60; i++) {
+        const { body } = await http().get(`/importaciones/pacientes/${preview.id as string}`).set(headers);
+        if (body.estado !== 'en_proceso') return preview.id as string;
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      throw new Error('import did not finish');
+    }
+    const buscar = (numDoc: string) => ctx.prisma.paciente.findUnique({ where: { tipoDoc_numDoc: { tipoDoc: 'CC', numDoc } } });
+
+    it('removes the patients it created and restores the contacts it changed', async () => {
+      const existente = fila({ telefono: '3209998877' });
+      await ctx.prisma.paciente.create({
+        data: {
+          tipoDoc: 'CC',
+          numDoc: existente.num_doc as string,
+          nombres: 'Ya',
+          apellidos: 'Existe',
+          fechaNacimiento: new Date('1985-05-20T00:00:00Z'),
+          sexoBiologico: 'M',
+          regimen: 'contributivo',
+          epsCodigo: TEST_EPS,
+          etnia: 'ninguna',
+          discapacidad: 'ninguna',
+          municipioDivipola: TEST_MUNICIPIO,
+          zona: 'U',
+          telefono: '3101112222',
+          autorizacionDatosEn: new Date(),
+        },
+      });
+      const nuevo = fila({
+        fecha_nacimiento: new Date(Date.UTC(2019, 5, 1)),
+        acompanante_nombre: 'Rosa Ochoa',
+        acompanante_parentesco: 'madre',
+        acompanante_telefono: '3004445566',
+      });
+      const id = await procesado([nuevo, existente]);
+      expect((await buscar(existente.num_doc as string))?.telefono).toBe('3209998877');
+
+      const res = await http().post(`/importaciones/pacientes/${id}/revertir`).set(headers);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ estado: 'revertido', eliminados: 1, restaurados: 1 });
+      expect(await buscar(nuevo.num_doc as string)).toBeNull();
+      expect((await buscar(existente.num_doc as string))?.telefono).toBe('3101112222');
+      expect(await ctx.prisma.auditoria.count({ where: { entidad: 'lote_importacion', entidadId: id, detalle: { path: ['paso'], equals: 'reversion' } } })).toBe(1);
+    });
+
+    it('refuses while a patient of the batch has an attention', async () => {
+      const nuevo = fila();
+      const id = await procesado([nuevo]);
+      const p = (await buscar(nuevo.num_doc as string))!;
+      const sede = await createSede(ctx.prisma);
+      await ctx.prisma.withSede(sede, (tx) => tx.admision.create({ data: { pacienteId: p.id, sedeId: sede, registradaPorId: p.creadoPorId! } }));
+
+      const res = await http().post(`/importaciones/pacientes/${id}/revertir`).set(headers);
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe('No se puede revertir: hay pacientes del lote con atenciones.');
+      expect(await buscar(nuevo.num_doc as string)).not.toBeNull();
+    });
+
+    it('reverts a batch only once, and only when completed', async () => {
+      const id = await procesado([fila()]);
+      expect((await http().post(`/importaciones/pacientes/${id}/revertir`).set(headers)).status).toBe(200);
+      const again = await http().post(`/importaciones/pacientes/${id}/revertir`).set(headers);
+      expect(again.status).toBe(409);
+      expect(again.body.message).toBe('Solo se revierte un lote completado.');
+
+      const { body: borrador } = await previsualizar(await xlsx([fila()]));
+      expect((await http().post(`/importaciones/pacientes/${borrador.id as string}/revertir`).set(headers)).status).toBe(409);
     });
   });
 });
