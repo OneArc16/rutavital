@@ -110,4 +110,85 @@ describe('capitation population upload (Fase 2 T7f)', () => {
     await grantRole(ctx.prisma, auditor.id, 'auditor_medico', sedeId);
     expect((await subir(id, `${anio}-11`, csv(fila('700001')), await login(auditor))).status).toBe(403);
   });
+
+  describe('"En cápita" indicator and actions when the patient is not in it', () => {
+    let clerk: Record<string, string>;
+    let profesionalId: string;
+    const hoy = hoyEnBogota();
+    const periodo = hoy.slice(0, 7);
+
+    beforeAll(async () => {
+      const u = await createUser(ctx.prisma);
+      await grantRole(ctx.prisma, u.id, 'admisionista', sedeId);
+      const { body } = await http().post('/auth/login').send({ usuario: u.usuario, password: u.password });
+      clerk = { Authorization: `Bearer ${body.accessToken as string}`, 'x-sede-id': sedeId };
+      const medico = await createUser(ctx.prisma);
+      await grantRole(ctx.prisma, medico.id, 'medico', sedeId);
+      profesionalId = (await ctx.prisma.profesional.create({ data: { usuarioId: medico.id, registroRethus: `CP${medico.id.slice(-10)}`, profesion: 'medicina' } })).id;
+    });
+
+    async function paciente(numDoc: string, regimen: 'subsidiado' | 'contributivo' = 'subsidiado') {
+      return ctx.prisma.paciente.create({
+        data: {
+          tipoDoc: 'CC',
+          numDoc,
+          nombres: 'Lucía',
+          apellidos: 'Pardo',
+          fechaNacimiento: new Date('1990-01-01T00:00:00Z'),
+          sexoBiologico: 'M',
+          regimen,
+          epsCodigo: TEST_EPS,
+          etnia: 'ninguna',
+          discapacidad: 'ninguna',
+          municipioDivipola: TEST_MUNICIPIO,
+          zona: 'U',
+          autorizacionDatosEn: new Date(),
+        },
+      });
+    }
+
+    const indicador = (pacienteId: string) => http().get(`/pacientes/${pacienteId}/capita`).query({ fecha: hoy }).set(clerk);
+
+    it('shows "En cápita · EPS · régimen · periodo" for an affiliate of this month', async () => {
+      const id = await contrato();
+      await subir(id, periodo, csv(fila('800001')));
+      const res = await indicador((await paciente('800001')).id);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        enCapita: true,
+        periodo,
+        regimen: 'subsidiado',
+        contrato: { id },
+        etiqueta: `En cápita · EPS de pruebas · subsidiado · ${periodo}`,
+      });
+    });
+
+    it('explains why the patient is not in it', async () => {
+      const id = await contrato();
+      await subir(id, periodo, csv(fila('810001')));
+      expect((await indicador((await paciente('810002')).id)).body).toEqual({ enCapita: false, motivo: `No está en la cápita de ${periodo}.` });
+      expect((await indicador((await paciente('810003', 'contributivo')).id)).body).toEqual({
+        enCapita: false,
+        motivo: 'No hay contrato por cápita vigente con la EPS y el régimen del paciente en esta sede.',
+      });
+    });
+
+    it('records the action taken when the patient is not in it', async () => {
+      const p = await paciente('820001');
+      const reg = await http().post('/admisiones').set(clerk).send({ pacienteId: p.id });
+      const id = reg.body.id as string;
+      const novedad = (body: object) => http().post(`/admisiones/${id}/novedad-capita`).set(clerk).send(body);
+
+      expect((await novedad({ accion: 'verificacion_adres' })).status).toBe(400);
+      const adres = await novedad({ accion: 'verificacion_adres', resultado: 'Activo en BDUA, EPS de pruebas', fechaVerificacion: hoy });
+      expect(adres.status).toBe(201);
+      expect(adres.body).toMatchObject({ accion: 'verificacion_adres', resultado: 'Activo en BDUA, EPS de pruebas', fechaVerificacion: hoy });
+      await novedad({ accion: 'reporte_eps', observaciones: 'Reportado por correo a la EPS' });
+
+      const lista = await http().get(`/admisiones/${id}/novedades-capita`).set(clerk);
+      expect(lista.body.map((n: { accion: string }) => n.accion)).toEqual(['verificacion_adres', 'reporte_eps']);
+      expect(await ctx.prisma.auditoria.count({ where: { entidad: 'novedad_capita', accion: 'crear', sedeId } })).toBeGreaterThanOrEqual(2);
+      void profesionalId;
+    });
+  });
 });

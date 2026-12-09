@@ -28,7 +28,7 @@ Assumption (not explicit in the plan): "anular" is allowed from registrada and a
 | T4 | S7 | inline | done | see Log L7 |
 | T5 | S8, S2 | inline | pending | |
 | T6 | S9 | inline | done | 60e203e + see Log L8 |
-| T7 | S9, S4 | inline | pending | |
+| T7 | S9, S4 | inline | done | T7a–T7f, see Log L10–L17 |
 | T8 | S9 | inline | pending | |
 | T9 | S1, S2, S7 | inline | pending | |
 
@@ -60,3 +60,4 @@ Assumption (not explicit in the plan): "anular" is allowed from registrada and a
 - L14 (2026-12-08): manual exoneration: `POST /admisiones/:id/exonerar` (caja.recaudar; justification ≥ 10 chars; only activada/en_atencion; refused if already exonerated, not a cuota, or with a valid receipt — annul first); audited with the previous settlement and `detalle.exoneracionManual`. RED 4 then GREEN; e2e green.
 - L15 (2026-12-08): user: "dale, sigue con T7e". Daily closing: migration `fase2_cierre_caja` (cierre_caja per cashier+sede+day, totals per means, electronic total, annulled, counts, counted cash, difference, notes; RLS; no UPDATE). `GET /caja/resumen`, `POST /caja/cierre` (today, once), `GET /caja/cierres`. Decisions: after closing, the cashier cannot collect or annul receipts of that day (the closing would stop matching); collecting and closing take a per-cashier advisory lock in the same transaction; the day is Bogotá's (UTC−5). RED 6/6 then GREEN; e2e green.
 - L16 (2026-12-08): user: "dale, sigue con T7f". Population upload: permission `capita.cargar` (administrador, admisionista: "Admisiones la carga"); migration `fase2_capita` (cargue_poblacion unique per contract+period with totals/altas/bajas; poblacion_asignada with contract and period repeated and index (tipo_doc, num_doc, periodo)); `POST /contratos/:id/poblacion` (multipart CSV + periodo AAAA-MM; capitation contracts linked to the active sede only; all-or-nothing with "Fila N · campo: mensaje" errors; additions/removals against the previous month; inserted in batches of 5000; audited as importar). RED 7/7 then GREEN; e2e green. Excel deferred to the T8 import engine.
+- L17 (2026-12-08): T7f done. `GET /pacientes/:id/capita?fecha=` (admision.gestionar): capitation contracts in force for the patient's EPS, régimen and the active sede → "En cápita · EPS · régimen · periodo" or the reason (no contract; population of the period not loaded; not in it). Migration `fase2_novedad_capita` (RLS, no UPDATE): `POST /admisiones/:id/novedad-capita` (verificacion_adres requires result and date; atencion_evento; reporte_eps) and `GET /admisiones/:id/novedades-capita`, audited. Never blocks the attention. RED 3 then GREEN (capitation file 10/10); e2e green. T7 complete.
