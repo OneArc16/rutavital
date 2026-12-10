@@ -10,6 +10,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { CajaModule } from './caja/caja.module.js';
 import { CapitaModule } from './capita/capita.module.js';
 import { HealthController } from './health/health.controller.js';
+import { CitasModule } from './citas/citas.module.js';
 import { CatalogosModule } from './catalogs/catalogos.controller.js';
 import { ImportacionesModule } from './importaciones/importaciones.module.js';
 import { PacientesModule } from './pacientes/pacientes.module.js';
@@ -46,6 +47,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     CapitaModule,
     ImportacionesModule,
     CatalogosModule,
+    CitasModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService, { provide: APP_PIPE, useValue: new StandardSchemaValidationPipe() }],

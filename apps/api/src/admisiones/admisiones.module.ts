@@ -13,5 +13,6 @@ import { SoportesService } from './soportes.service.js';
   imports: [ContratosModule, TarifasModule],
   controllers: [ProfesionalesController, AdmisionesController, AgendaController, SoportesController],
   providers: [ProfesionalesService, AdmisionesService, SoportesService],
+  exports: [ProfesionalesService, AdmisionesService],
 })
 export class AdmisionesModule {}

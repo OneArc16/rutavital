@@ -115,6 +115,13 @@ Names follow Res. 866 de 2021 (Anexo Técnico, "Nombres y apellidos"): `primerAp
 
 Validation lives in `packages/shared` (`@rutavital/shared`) and is the same in the web app and the API. Build it with `pnpm --filter @rutavital/shared build` (the API's `build` and `start:dev` do it for you).
 
+### Appointments (citas)
+
+Admissions assign appointments in slots built from each professional's schedule.
+
+- Schedules (permission `agenda.configurar`, administrators; reading also with `cita.gestionar`): `GET /profesionales/:id/horarios`, `POST /profesionales/:id/horarios` `{ diaSemana (1 = Monday … 7), horaInicio, horaFin (HH:MM, Bogotá), duracionMinutos (5–120), vigenteDesde, vigenteHasta? }` in the active sede, `PATCH /horarios/:id/desactivar`. A professional cannot have overlapping schedules on the same weekday and validity, in any sede (the database rejects it: 409).
+- Blocks: `GET /profesionales/:id/bloqueos`, `POST /profesionales/:id/bloqueos` `{ desde, hasta (ISO with offset), motivo }`, `PATCH /bloqueos/:id/desactivar`.
+
 ### Bulk patient import
 
 Permission `paciente.importar`. `GET /importaciones/pacientes/plantilla` downloads the Excel template (sheet "Pacientes" plus "Instrucciones"). `POST /importaciones/pacientes` (multipart `archivo`, .xlsx or .csv) validates every row with the same rules as one-by-one registration, official catalogs and duplicates in the file, saves no patient and returns a draft batch with the errors. `POST /importaciones/pacientes/:id/confirmar` `{ duplicados: omitir | actualizar }` processes it in the background (BullMQ on Redis): new patients are created; existing ones are skipped or get only their contact data updated. `GET /importaciones/pacientes/:id` shows status and totals, `GET …/:id/errores` returns the rejected rows as Excel, and `POST …/:id/revertir` reverts a completed or failed batch while none of its patients has an attention (removes the patients it created, restores the contacts it changed) through a database function, the only path that deletes patients. Each imported patient keeps the batch that created it in `lote_id`, which a trigger makes immutable; the function deletes only by that column. A batch that fails partway is marked `fallido` with the totals of the blocks it committed and a generic message (the cause goes only to the server log).
