@@ -56,8 +56,8 @@ describe('daily cash closing (Fase 2 T7e)', () => {
       data: {
         tipoDoc: 'CC',
         numDoc: `CJ${Date.now().toString().slice(-8)}${seq}`,
-        nombres: 'Iván',
-        apellidos: 'Ríos',
+        primerApellido: 'Ríos',
+        primerNombre: 'Iván',
         fechaNacimiento: new Date('1982-08-08T00:00:00Z'),
         sexoBiologico: 'H',
         regimen: 'contributivo',

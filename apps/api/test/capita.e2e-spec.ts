@@ -132,8 +132,8 @@ describe('capitation population upload (Fase 2 T7f)', () => {
         data: {
           tipoDoc: 'CC',
           numDoc,
-          nombres: 'Lucía',
-          apellidos: 'Pardo',
+          primerApellido: 'Pardo',
+          primerNombre: 'Lucía',
           fechaNacimiento: new Date('1990-01-01T00:00:00Z'),
           sexoBiologico: 'M',
           regimen,

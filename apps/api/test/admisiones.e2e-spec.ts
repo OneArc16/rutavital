@@ -32,8 +32,8 @@ describe('admissions API (Fase 2 S1, S2, S4)', () => {
       data: {
         tipoDoc: 'CC',
         numDoc: `AD${Date.now().toString().slice(-8)}${seq}`,
-        nombres: 'Laura',
-        apellidos: 'Gómez',
+        primerApellido: 'Gómez',
+        primerNombre: 'Laura',
         fechaNacimiento: new Date(`${fechaNacimiento}T00:00:00Z`),
         sexoBiologico,
         regimen: 'contributivo',
@@ -76,7 +76,7 @@ describe('admissions API (Fase 2 S1, S2, S4)', () => {
     it('registers an admission in the active sede and audits it', async () => {
       const res = await registrar();
       expect(res.status).toBe(201);
-      expect(res.body).toMatchObject({ estado: 'registrada', sedeId, profesional: null, paciente: { nombres: 'Laura' } });
+      expect(res.body).toMatchObject({ estado: 'registrada', sedeId, profesional: null, paciente: { primerNombre: 'Laura' } });
       const audit = await ctx.prisma.auditoria.findFirstOrThrow({ where: { entidad: 'admision', entidadId: res.body.id } });
       expect(audit).toMatchObject({ accion: 'crear', sedeId });
     });

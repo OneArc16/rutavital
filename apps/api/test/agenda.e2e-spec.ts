@@ -32,8 +32,8 @@ describe('daily agenda and professional tray (Fase 2 S7)', () => {
       data: {
         tipoDoc: 'CC',
         numDoc: `AG${Date.now().toString().slice(-8)}${seq}`,
-        nombres: nombre,
-        apellidos: 'Prueba',
+        primerApellido: 'Prueba',
+        primerNombre: nombre,
         fechaNacimiento: new Date('1985-06-01T00:00:00Z'),
         sexoBiologico: 'M',
         regimen: 'contributivo',
@@ -94,8 +94,8 @@ describe('daily agenda and professional tray (Fase 2 S7)', () => {
         medico.profesionalId,
         enfermeraId,
       ]);
-      const delMedico = res.body.profesionales[0].admisiones as { id: string; estado: string; paciente: { nombres: string } }[];
-      expect(delMedico.map((a) => [a.paciente.nombres, a.estado])).toEqual([
+      const delMedico = res.body.profesionales[0].admisiones as { id: string; estado: string; paciente: { primerNombre: string } }[];
+      expect(delMedico.map((a) => [a.paciente.primerNombre, a.estado])).toEqual([
         ['Primero', 'activada'],
         ['Segundo', 'activada'],
         ['Anulada', 'anulada'],
@@ -129,7 +129,7 @@ describe('daily agenda and professional tray (Fase 2 S7)', () => {
       const res = await http().get('/bandeja').set(headers);
       expect(res.status).toBe(200);
       expect(res.body.map((a: { id: string }) => a.id)).toEqual([ids.primero, ids.segundo]);
-      expect(res.body[0]).toMatchObject({ estado: 'activada', cursoVida: 'adultez', paciente: { nombres: 'Primero' } });
+      expect(res.body[0]).toMatchObject({ estado: 'activada', cursoVida: 'adultez', paciente: { primerNombre: 'Primero' } });
     });
 
     it('refuses users without a professional record', async () => {

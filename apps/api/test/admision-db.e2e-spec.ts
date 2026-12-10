@@ -16,8 +16,8 @@ describe('admision table (Fase 2 S1, S5)', () => {
       data: {
         tipoDoc: 'CC',
         numDoc: `ADM${Date.now()}`,
-        nombres: 'Ana',
-        apellidos: 'Pérez',
+        primerApellido: 'Pérez',
+        primerNombre: 'Ana',
         fechaNacimiento: new Date('1990-01-01T00:00:00Z'),
         sexoBiologico: 'M',
         regimen: 'contributivo',

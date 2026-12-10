@@ -341,8 +341,11 @@ model Paciente {
   id                  String                @id @default(uuid(7)) @db.Uuid
   tipoDoc             String                @map("tipo_doc")
   numDoc              String                @map("num_doc")
-  nombres             String
-  apellidos           String
+  /// Res. 866 de 2021, Anexo Técnico: names in the annex's order, 2 to 60 characters each.
+  primerApellido      String                @map("primer_apellido")
+  segundoApellido     String?               @map("segundo_apellido")
+  primerNombre        String                @map("primer_nombre")
+  segundoNombre       String?               @map("segundo_nombre")
   fechaNacimiento     DateTime              @map("fecha_nacimiento") @db.Date
   sexoBiologico       SexoBiologico         @map("sexo_biologico")
   identidadGenero     IdentidadGenero?      @map("identidad_genero")
@@ -374,7 +377,7 @@ model Paciente {
   admisiones          Admision[]
 
   @@unique([tipoDoc, numDoc])
-  @@index([apellidos, nombres])
+  @@index([primerApellido, segundoApellido, primerNombre])
   @@index([loteId])
   @@map("paciente")
 }

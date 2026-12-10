@@ -1,4 +1,4 @@
-import { crearPacienteSchema, MENSAJES_PACIENTE } from './paciente.js';
+import { actualizarPacienteSchema, crearPacienteSchema, MENSAJES_PACIENTE, nombreCompleto } from './paciente.js';
 
 /** A birth date that makes the patient `anios` old today (Bogotá). */
 function nacidoHace(anios: number, diasExtra = 0): string {
@@ -11,8 +11,10 @@ function nacidoHace(anios: number, diasExtra = 0): string {
 const adulto = {
   tipoDoc: 'CC',
   numDoc: '1020304050',
-  nombres: ' Ana María ',
-  apellidos: 'Pérez Gómez',
+  primerApellido: ' Pérez ',
+  segundoApellido: 'Gómez',
+  primerNombre: 'Ana',
+  segundoNombre: 'María',
   fechaNacimiento: nacidoHace(30),
   sexoBiologico: 'M',
   regimen: 'contributivo',
@@ -34,18 +36,35 @@ function issues(input: unknown) {
 describe('crearPacienteSchema (S7)', () => {
   it('accepts a complete adult and normalizes text', () => {
     const r = crearPacienteSchema.parse({ ...adulto, numDoc: ' 1020304050 ' });
-    expect(r.nombres).toBe('Ana María');
+    expect(r.primerApellido).toBe('Pérez');
     expect(r.numDoc).toBe('1020304050');
     expect(r.acompanantes).toEqual([]);
   });
 
   it('requires birth date, biological sex, municipality, EPS and regime, ethnicity and disability', () => {
-    const paths = issues({ tipoDoc: 'CC', numDoc: '123', nombres: 'A', apellidos: 'B', autorizaTratamientoDatos: true }).map(
+    const paths = issues({ tipoDoc: 'CC', numDoc: '123', primerApellido: 'Ab', primerNombre: 'Cd', autorizaTratamientoDatos: true }).map(
       (i) => i.path,
     );
     expect(paths).toEqual(
       expect.arrayContaining(['fechaNacimiento', 'sexoBiologico', 'municipioDivipola', 'regimen', 'etnia', 'discapacidad']),
     );
+  });
+
+  it('stores the names as the Res. 866 annex defines them: two surnames and two names, 2 to 60 characters', () => {
+    const paths = issues({ ...adulto, primerApellido: undefined, primerNombre: ' ' }).map((i) => i.path);
+    expect(paths).toEqual(expect.arrayContaining(['primerApellido', 'primerNombre']));
+    expect(issues({ ...adulto, segundoApellido: undefined, segundoNombre: undefined })).toEqual([]);
+    expect(issues({ ...adulto, segundoNombre: 'J' })).toEqual([{ path: 'segundoNombre', message: MENSAJES_PACIENTE.longitudNombre }]);
+    expect(issues({ ...adulto, primerApellido: 'x'.repeat(61) }).map((i) => i.path)).toEqual(['primerApellido']);
+    expect(actualizarPacienteSchema.safeParse({ segundoApellido: null }).success).toBe(true);
+    expect(actualizarPacienteSchema.safeParse({ primerApellido: null }).success).toBe(false);
+  });
+
+  it('composes the full name in reading order, skipping what is missing', () => {
+    expect(nombreCompleto({ primerNombre: 'Ana', segundoNombre: 'María', primerApellido: 'Pérez', segundoApellido: 'Gómez' })).toBe(
+      'Ana María Pérez Gómez',
+    );
+    expect(nombreCompleto({ primerNombre: 'Ana', segundoNombre: null, primerApellido: 'Pérez', segundoApellido: null })).toBe('Ana Pérez');
   });
 
   it('requires the EPS unless the patient is uninsured', () => {

@@ -103,6 +103,8 @@ Supports live in object storage (bucket `S3_BUCKET`), never in the database; row
 
 Patients belong to the institution (not to a sede); every action is audited with the active sede.
 
+Names follow Res. 866 de 2021 (Anexo Técnico, "Nombres y apellidos"): `primerApellido`, `segundoApellido`, `primerNombre`, `segundoNombre`, 2 to 60 characters each; the second surname and the second name are optional. The import template has the same four columns (`primer_apellido`, `segundo_apellido`, `primer_nombre`, `segundo_nombre`).
+
 | Endpoint | Permission | Purpose |
 | --- | --- | --- |
 | `POST /pacientes` | `paciente.crear` | Register (unique document type + number; companion required under 18; data-processing authorization required) |

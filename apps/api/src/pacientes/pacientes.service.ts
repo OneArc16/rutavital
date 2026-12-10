@@ -63,8 +63,10 @@ function editable(p: PacienteCompleto): Record<string, unknown> {
   return {
     tipoDoc: p.tipoDoc,
     numDoc: p.numDoc,
-    nombres: p.nombres,
-    apellidos: p.apellidos,
+    primerApellido: p.primerApellido,
+    segundoApellido: p.segundoApellido,
+    primerNombre: p.primerNombre,
+    segundoNombre: p.segundoNombre,
     fechaNacimiento: fecha(p.fechaNacimiento),
     sexoBiologico: p.sexoBiologico,
     identidadGenero: p.identidadGenero,

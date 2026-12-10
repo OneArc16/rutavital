@@ -166,7 +166,7 @@ export class RecaudosService {
           cobroPendiente: true,
           cobroMotivo: true,
           activadaEn: true,
-          paciente: { select: { tipoDoc: true, numDoc: true, nombres: true, apellidos: true } },
+          paciente: { select: { tipoDoc: true, numDoc: true, primerApellido: true, segundoApellido: true, primerNombre: true, segundoNombre: true } },
         },
         orderBy: { activadaEn: 'asc' },
       });
@@ -183,7 +183,7 @@ export class RecaudosService {
     return this.prisma.withSede(actor.sedeId, async (tx) => {
       const filas = await tx.recaudo.findMany({
         where: { cajeroId: actor.usuarioId, sedeId: actor.sedeId, fecha: { gte: desde, lt: hasta } },
-        include: { admision: { select: { paciente: { select: { tipoDoc: true, numDoc: true, nombres: true, apellidos: true } } } } },
+        include: { admision: { select: { paciente: { select: { tipoDoc: true, numDoc: true, primerApellido: true, segundoApellido: true, primerNombre: true, segundoNombre: true } } } } },
         orderBy: { numeroRecibo: 'desc' },
       });
       return filas.map(({ admision, ...r }) => ({ ...vistaRecaudo(r), paciente: admision.paciente }));
@@ -195,7 +195,7 @@ export class RecaudosService {
     const r = await this.prisma.withSede(actor.sedeId, (tx) =>
       tx.recaudo.findUnique({
         where: { id },
-        include: { admision: { select: { paciente: { select: { tipoDoc: true, numDoc: true, nombres: true, apellidos: true } } } } },
+        include: { admision: { select: { paciente: { select: { tipoDoc: true, numDoc: true, primerApellido: true, segundoApellido: true, primerNombre: true, segundoNombre: true } } } } },
       }),
     );
     if (!r) throw new NotFoundException(MENSAJES_RECAUDO.noEncontrado);

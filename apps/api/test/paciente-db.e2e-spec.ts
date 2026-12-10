@@ -14,8 +14,8 @@ describe('paciente table (S7)', () => {
   const base = (numDoc: string) => ({
     tipoDoc: 'CC',
     numDoc,
-    nombres: 'Ana',
-    apellidos: 'Pérez',
+    primerApellido: 'Pérez',
+    primerNombre: 'Ana',
     fechaNacimiento: new Date('1990-05-10T00:00:00Z'),
     sexoBiologico: 'M' as const,
     regimen: 'contributivo' as const,

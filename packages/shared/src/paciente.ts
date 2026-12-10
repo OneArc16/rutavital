@@ -29,9 +29,13 @@ export const MENSAJES_PACIENTE = {
   epsObligatoria: 'La EPS es obligatoria salvo para pacientes no asegurados.',
   acompananteObligatorio: 'Los menores de 18 años requieren acompañante.',
   autorizacionObligatoria: 'Debe registrar la autorización de tratamiento de datos personales.',
+  longitudNombre: 'Debe tener entre 2 y 60 caracteres.',
 } as const;
 
 const texto = (max: number) => z.string().trim().min(1).max(max);
+
+/** Res. 866 de 2021, Anexo Técnico, "Nombres y apellidos": alphanumeric, 2 to 60 characters each. */
+const parteDelNombre = z.string().trim().min(2, MENSAJES_PACIENTE.longitudNombre).max(60, MENSAJES_PACIENTE.longitudNombre);
 
 const fechaNacimiento = z
   .string()
@@ -54,8 +58,11 @@ const pacienteBase = z.object({
     .trim()
     .toUpperCase()
     .regex(/^[A-Z0-9-]{3,20}$/),
-  nombres: texto(100),
-  apellidos: texto(100),
+  // Order of the Res. 866 annex: primer apellido, segundo apellido, primer nombre, segundo nombre.
+  primerApellido: parteDelNombre,
+  segundoApellido: parteDelNombre.optional(),
+  primerNombre: parteDelNombre,
+  segundoNombre: parteDelNombre.optional(),
   fechaNacimiento,
   sexoBiologico: z.enum(SEXO_BIOLOGICO),
   identidadGenero: z.enum(IDENTIDAD_GENERO).optional(),
@@ -71,6 +78,18 @@ const pacienteBase = z.object({
   email: z.email().optional(),
   direccion: z.string().trim().max(200).optional(),
 });
+
+export interface NombresPaciente {
+  primerApellido: string;
+  segundoApellido?: string | null;
+  primerNombre: string;
+  segundoNombre?: string | null;
+}
+
+/** Full name in reading order ("Ana María Pérez Gómez"); missing parts are skipped. */
+export function nombreCompleto(p: NombresPaciente): string {
+  return [p.primerNombre, p.segundoNombre, p.primerApellido, p.segundoApellido].filter(Boolean).join(' ');
+}
 
 export function esMenorDeEdad(fechaNacimiento: string, en: string = hoyEnBogota()): boolean {
   return edadEnAnios(fechaNacimiento, en) < MAYORIA_DE_EDAD;
@@ -117,6 +136,8 @@ export const crearPacienteSchema = pacienteBase
  */
 export const actualizarPacienteSchema = pacienteBase
   .extend({
+    segundoApellido: pacienteBase.shape.segundoApellido.nullable(),
+    segundoNombre: pacienteBase.shape.segundoNombre.nullable(),
     epsCodigo: pacienteBase.shape.epsCodigo.nullable(),
     tipoAfiliado: pacienteBase.shape.tipoAfiliado.nullable(),
     rangoIngreso: pacienteBase.shape.rangoIngreso.nullable(),

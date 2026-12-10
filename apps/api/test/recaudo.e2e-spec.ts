@@ -54,8 +54,8 @@ describe('cash collection and receipts (Fase 2 T7d)', () => {
       data: {
         tipoDoc: 'CC',
         numDoc: `RC${Date.now().toString().slice(-8)}${seq}`,
-        nombres: 'Tomás',
-        apellidos: 'Vélez',
+        primerApellido: 'Vélez',
+        primerNombre: 'Tomás',
         fechaNacimiento: new Date('1970-07-07T00:00:00Z'),
         sexoBiologico: 'H',
         regimen: 'contributivo',
@@ -147,7 +147,7 @@ describe('cash collection and receipts (Fase 2 T7d)', () => {
       recibo: recibo.recibo,
       valor: 5200,
       medioPago: 'datafono',
-      paciente: { nombres: 'Tomás', apellidos: 'Vélez' },
+      paciente: { primerNombre: 'Tomás', primerApellido: 'Vélez' },
       sede: { id: sedeId },
       cajero: { nombre: 'Test User' },
     });
@@ -174,7 +174,7 @@ describe('cash collection and receipts (Fase 2 T7d)', () => {
   });
 
   describe('cash desk lists for the screen (T9)', () => {
-    type Pendiente = { admisionId: string; cobroValor: number | null; cobroPendiente: boolean; cobroMotivo: string; paciente: { nombres: string } };
+    type Pendiente = { admisionId: string; cobroValor: number | null; cobroPendiente: boolean; cobroMotivo: string; paciente: { primerNombre: string } };
     const pendientes = async () => (await http().get('/caja/pendientes').set(headers)).body as Pendiente[];
 
     it("lists today's admissions with something to collect until they are paid", async () => {
@@ -184,7 +184,7 @@ describe('cash collection and receipts (Fase 2 T7d)', () => {
       expect(antes.find((p) => p.admisionId === id)).toMatchObject({
         cobroValor: 5200,
         cobroPendiente: false,
-        paciente: { nombres: 'Tomás' },
+        paciente: { primerNombre: 'Tomás' },
       });
       expect(antes.find((p) => p.admisionId === sinRango)).toMatchObject({ cobroPendiente: true });
 
@@ -205,7 +205,7 @@ describe('cash collection and receipts (Fase 2 T7d)', () => {
         medioPago: 'transferencia_qr',
         estado: 'anulado',
         admisionId: id,
-        paciente: { nombres: 'Tomás', apellidos: 'Vélez' },
+        paciente: { primerNombre: 'Tomás', primerApellido: 'Vélez' },
       });
 
       const otro = await createUser(ctx.prisma);

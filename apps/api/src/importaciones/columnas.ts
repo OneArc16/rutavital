@@ -22,8 +22,11 @@ export interface ColumnaImportacion {
 export const COLUMNAS_PACIENTE: ColumnaImportacion[] = [
   { columna: 'tipo_doc', campo: 'tipoDoc', obligatoria: true, ayuda: 'Código del catálogo de tipos de documento (CC, TI, RC…)' },
   { columna: 'num_doc', campo: 'numDoc', obligatoria: true, ayuda: 'Número de documento, sin puntos' },
-  { columna: 'nombres', campo: 'nombres', obligatoria: true, ayuda: 'Nombres' },
-  { columna: 'apellidos', campo: 'apellidos', obligatoria: true, ayuda: 'Apellidos' },
+  // Res. 866 de 2021: names in the annex's order, 2 to 60 characters each.
+  { columna: 'primer_apellido', campo: 'primerApellido', obligatoria: true, ayuda: 'Primer apellido (2 a 60 caracteres)' },
+  { columna: 'segundo_apellido', campo: 'segundoApellido', obligatoria: false, ayuda: 'Segundo apellido, si lo tiene' },
+  { columna: 'primer_nombre', campo: 'primerNombre', obligatoria: true, ayuda: 'Primer nombre (2 a 60 caracteres)' },
+  { columna: 'segundo_nombre', campo: 'segundoNombre', obligatoria: false, ayuda: 'Segundo nombre, si lo tiene' },
   { columna: 'fecha_nacimiento', campo: 'fechaNacimiento', obligatoria: true, ayuda: 'Fecha (celda de fecha o AAAA-MM-DD)' },
   { columna: 'sexo_biologico', campo: 'sexoBiologico', obligatoria: true, ayuda: SEXO_BIOLOGICO.join(', ') },
   { columna: 'identidad_genero', campo: 'identidadGenero', obligatoria: false, ayuda: IDENTIDAD_GENERO.join(', ') },

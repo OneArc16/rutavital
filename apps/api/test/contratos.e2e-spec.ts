@@ -64,8 +64,8 @@ describe('EPS contracts and their choice at activation (Fase 2 T7a, S4)', () => 
       data: {
         tipoDoc: 'CC',
         numDoc: `CT${Date.now().toString().slice(-8)}${seq}`,
-        nombres: 'Rosa',
-        apellidos: 'Díaz',
+        primerApellido: 'Díaz',
+        primerNombre: 'Rosa',
         fechaNacimiento: new Date('1980-02-02T00:00:00Z'),
         sexoBiologico: 'M',
         regimen: 'contributivo',

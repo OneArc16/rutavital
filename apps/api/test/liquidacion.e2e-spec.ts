@@ -54,8 +54,8 @@ describe('settlement at activation (Fase 2 T7c)', () => {
       data: {
         tipoDoc: 'CC',
         numDoc: `LQ${Date.now().toString().slice(-8)}${seq}`,
-        nombres: 'Elena',
-        apellidos: 'Mora',
+        primerApellido: 'Mora',
+        primerNombre: 'Elena',
         fechaNacimiento: new Date('1975-04-04T00:00:00Z'),
         sexoBiologico: 'M',
         regimen: paciente.regimen ?? 'contributivo',

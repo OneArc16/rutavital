@@ -28,7 +28,9 @@ export const MENSAJES_ADMISION = {
 } as const;
 
 const INCLUDE = {
-  paciente: { select: { id: true, tipoDoc: true, numDoc: true, nombres: true, apellidos: true, fechaNacimiento: true } },
+  paciente: {
+    select: { id: true, tipoDoc: true, numDoc: true, primerApellido: true, segundoApellido: true, primerNombre: true, segundoNombre: true, fechaNacimiento: true },
+  },
   profesional: { select: { id: true, profesion: true, usuario: { select: { nombres: true, apellidos: true } } } },
 } satisfies Prisma.AdmisionInclude;
 

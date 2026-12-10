@@ -29,8 +29,8 @@ describe('admission supports (Fase 2 S9)', () => {
       data: {
         tipoDoc: 'CC',
         numDoc: `SP${Date.now().toString().slice(-8)}${seq}`,
-        nombres: 'Sara',
-        apellidos: 'Ruiz',
+        primerApellido: 'Ruiz',
+        primerNombre: 'Sara',
         fechaNacimiento: new Date('1990-01-01T00:00:00Z'),
         sexoBiologico: 'M',
         regimen: 'contributivo',

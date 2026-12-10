@@ -15,8 +15,10 @@ const nuevoDoc = () => `7${Date.now().toString().slice(-8)}${(seq += 1)}`;
 const adulto = () => ({
   tipoDoc: 'CC',
   numDoc: nuevoDoc(),
-  nombres: 'Ana María',
-  apellidos: 'Pérez Gómez',
+  primerApellido: 'Pérez',
+  segundoApellido: 'Gómez',
+  primerNombre: 'Ana',
+  segundoNombre: 'María',
   fechaNacimiento: nacidoHace(30),
   sexoBiologico: 'M',
   regimen: 'contributivo',
@@ -55,6 +57,24 @@ describe('patients API (S7)', () => {
   const crear = (data: object) => http().post('/pacientes').set(headers).send(data);
 
   describe('registration', () => {
+    it('stores the four names of the Res. 866 annex, the second ones optional', async () => {
+      const completo = await crear(adulto());
+      expect(completo.status).toBe(201);
+      expect(completo.body).toMatchObject({ primerApellido: 'Pérez', segundoApellido: 'Gómez', primerNombre: 'Ana', segundoNombre: 'María' });
+
+      const sinSegundos = await crear({ ...adulto(), segundoApellido: undefined, segundoNombre: undefined });
+      expect(sinSegundos.status).toBe(201);
+      expect(sinSegundos.body).toMatchObject({ segundoApellido: null, segundoNombre: null });
+
+      const corto = await crear({ ...adulto(), primerNombre: 'J' });
+      expect(corto.status).toBe(400);
+      expect(JSON.stringify(corto.body.message)).toContain(MENSAJES_PACIENTE.longitudNombre);
+
+      const sinApellido = await http().patch(`/pacientes/${completo.body.id as string}`).set(headers).send({ segundoApellido: null });
+      expect(sinApellido.body).toMatchObject({ primerApellido: 'Pérez', segundoApellido: null });
+      expect((await http().patch(`/pacientes/${completo.body.id as string}`).set(headers).send({ primerApellido: null })).status).toBe(400);
+    });
+
     it('registers an adult and audits it with the sede', async () => {
       const data = adulto();
       const res = await crear(data);
@@ -79,7 +99,7 @@ describe('patients API (S7)', () => {
     it('rejects a second patient with the same document', async () => {
       const data = adulto();
       expect((await crear(data)).status).toBe(201);
-      const dup = await crear({ ...data, nombres: 'Otra' });
+      const dup = await crear({ ...data, primerNombre: 'Otra' });
       expect(dup.status).toBe(409);
       expect(dup.body.message).toBe('Ya existe un paciente con ese documento.');
     });

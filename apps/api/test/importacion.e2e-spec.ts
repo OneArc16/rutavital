@@ -8,8 +8,10 @@ import { adminSession, createSede, createTestApp, createUser, grantRole, TEST_EP
 const COLUMNAS = [
   'tipo_doc',
   'num_doc',
-  'nombres',
-  'apellidos',
+  'primer_apellido',
+  'segundo_apellido',
+  'primer_nombre',
+  'segundo_nombre',
   'fecha_nacimiento',
   'sexo_biologico',
   'regimen',
@@ -34,8 +36,8 @@ function fila(extra: Record<string, string | Date> = {}): Record<string, string 
   const base: Record<string, string | Date> = {
     tipo_doc: 'CC',
     num_doc: doc(),
-    nombres: 'Carmen',
-    apellidos: 'Ochoa',
+    primer_apellido: 'Ochoa',
+    primer_nombre: 'Carmen',
     fecha_nacimiento: new Date(Date.UTC(1985, 4, 20)),
     sexo_biologico: 'M',
     regimen: 'contributivo',
@@ -108,8 +110,8 @@ describe('bulk patient import: template and preview (Fase 2 T8)', () => {
       data: {
         tipoDoc: 'CC',
         numDoc: existente.num_doc as string,
-        nombres: 'Ya',
-        apellidos: 'Existe',
+        primerApellido: 'Existe',
+        primerNombre: 'Ya',
         fechaNacimiento: new Date('1985-05-20T00:00:00Z'),
         sexoBiologico: 'M',
         regimen: 'contributivo',
@@ -148,10 +150,11 @@ describe('bulk patient import: template and preview (Fase 2 T8)', () => {
         repetido,
         { ...repetido },
         fila({ autoriza_datos: 'NO' }),
+        fila({ primer_nombre: 'J' }),
       ]),
     );
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ totalFilas: 6, validas: 1, rechazadas: 5 });
+    expect(res.body).toMatchObject({ totalFilas: 7, validas: 1, rechazadas: 6 });
     expect(res.body.errores).toEqual(
       expect.arrayContaining([
         { fila: 2, campo: 'fecha_nacimiento', mensaje: 'Fecha inválida (use AAAA-MM-DD).' },
@@ -159,6 +162,7 @@ describe('bulk patient import: template and preview (Fase 2 T8)', () => {
         { fila: 4, campo: 'acompanante_nombre', mensaje: 'Los menores de 18 años requieren acompañante.' },
         { fila: 6, campo: 'num_doc', mensaje: 'Documento repetido en el archivo (fila 5).' },
         { fila: 7, campo: 'autoriza_datos', mensaje: 'Debe registrar la autorización de tratamiento de datos personales.' },
+        { fila: 8, campo: 'primer_nombre', mensaje: 'Debe tener entre 2 y 60 caracteres.' },
       ]),
     );
   });
@@ -207,8 +211,8 @@ describe('bulk patient import: template and preview (Fase 2 T8)', () => {
         data: {
           tipoDoc: 'CC',
           numDoc: f.num_doc as string,
-          nombres: 'Ya',
-          apellidos: 'Existe',
+          primerApellido: 'Existe',
+          primerNombre: 'Ya',
           fechaNacimiento: new Date('1985-05-20T00:00:00Z'),
           sexoBiologico: 'M',
           regimen: 'contributivo',
@@ -252,12 +256,12 @@ describe('bulk patient import: template and preview (Fase 2 T8)', () => {
 
     it('updates only the contact data of existing patients (actualizar)', async () => {
       const existente = await existenteCon('3101112222');
-      const { body: preview } = await previsualizar(await xlsx([{ ...existente, nombres: 'Otro Nombre' }]));
+      const { body: preview } = await previsualizar(await xlsx([{ ...existente, primer_nombre: 'Otro' }]));
       await http().post(`/importaciones/pacientes/${preview.id as string}/confirmar`).set(headers).send({ duplicados: 'actualizar' });
 
       expect(await esperar(preview.id)).toMatchObject({ estado: 'completado', creados: 0, actualizados: 1 });
       const p = await ctx.prisma.paciente.findUniqueOrThrow({ where: { tipoDoc_numDoc: { tipoDoc: 'CC', numDoc: existente.num_doc as string } } });
-      expect(p).toMatchObject({ telefono: '3209998877', nombres: 'Ya' });
+      expect(p).toMatchObject({ telefono: '3209998877', primerNombre: 'Ya' });
     });
 
     it('confirms a batch only once', async () => {
@@ -308,8 +312,8 @@ describe('bulk patient import: template and preview (Fase 2 T8)', () => {
         data: {
           tipoDoc: 'CC',
           numDoc: existente.num_doc as string,
-          nombres: 'Ya',
-          apellidos: 'Existe',
+          primerApellido: 'Existe',
+          primerNombre: 'Ya',
           fechaNacimiento: new Date('1985-05-20T00:00:00Z'),
           sexoBiologico: 'M',
           regimen: 'contributivo',
@@ -358,8 +362,8 @@ describe('bulk patient import: template and preview (Fase 2 T8)', () => {
         data: {
           tipoDoc: 'CC',
           numDoc: f.num_doc as string,
-          nombres: 'Sin',
-          apellidos: 'Lote',
+          primerApellido: 'Lote',
+          primerNombre: 'Sin',
           fechaNacimiento: new Date('1980-01-01T00:00:00Z'),
           sexoBiologico: 'H',
           regimen: 'contributivo',

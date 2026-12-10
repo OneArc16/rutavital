@@ -33,8 +33,10 @@ export function aEntrada(v: Record<string, string>) {
   return {
     tipoDoc: v.tipo_doc ?? '',
     numDoc: v.num_doc ?? '',
-    nombres: v.nombres ?? '',
-    apellidos: v.apellidos ?? '',
+    primerApellido: v.primer_apellido ?? '',
+    segundoApellido: opcional(v.segundo_apellido),
+    primerNombre: v.primer_nombre ?? '',
+    segundoNombre: opcional(v.segundo_nombre),
     fechaNacimiento: v.fecha_nacimiento ?? '',
     sexoBiologico: opcional(v.sexo_biologico?.toUpperCase()),
     identidadGenero: opcional(v.identidad_genero?.toLowerCase()),
