@@ -139,6 +139,19 @@ describe('application shell (T9)', () => {
     expect(within(menu).getByRole('button', { name: 'Soltar menú' })).toBeInTheDocument();
   });
 
+  it('closes again after clicking a module and moving the cursor away', async () => {
+    localStorage.removeItem('rv.menu.fijado');
+    api([RECEPCION]);
+    render(<App />);
+    const user = userEvent.setup();
+    const menu = await screen.findByRole('complementary', { name: 'Menú principal' });
+    await user.hover(menu);
+    await vi.waitFor(() => expect(menu).toHaveAttribute('data-abierto', 'true'));
+    await user.click(within(menu).getByRole('link', { name: 'Agenda' }));
+    await user.unhover(menu);
+    expect(menu).toHaveAttribute('data-abierto', 'false');
+  });
+
   it('opens the sidebar while the keyboard moves through it', async () => {
     localStorage.removeItem('rv.menu.fijado');
     api([RECEPCION]);

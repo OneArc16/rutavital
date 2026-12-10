@@ -30,6 +30,8 @@ export function AppShell({ usuario, sede, sedes }: { usuario: Usuario; sede: Sed
   const [encima, setEncima] = useState(false);
   const [conFoco, setConFoco] = useState(false);
   const temporizador = useRef<number>(undefined);
+  // Focus that comes from a click must not hold the menu open; only keyboard focus does.
+  const usaPuntero = useRef(false);
   const abierto = fijado || encima || conFoco;
   const iniciales = `${usuario.nombres.trim().charAt(0)}${usuario.apellidos.trim().charAt(0)}`.toUpperCase() || 'RV';
 
@@ -42,6 +44,7 @@ export function AppShell({ usuario, sede, sedes }: { usuario: Usuario; sede: Sed
   const salirDelMenu = () => {
     window.clearTimeout(temporizador.current);
     setEncima(false);
+    setConFoco(false);
   };
 
   const alternarFijado = () => {
@@ -65,7 +68,15 @@ export function AppShell({ usuario, sede, sedes }: { usuario: Usuario; sede: Sed
         data-abierto={abierto}
         onMouseEnter={entrar}
         onMouseLeave={salirDelMenu}
-        onFocus={() => setConFoco(true)}
+        onPointerDown={() => {
+          usaPuntero.current = true;
+        }}
+        onKeyDown={() => {
+          usaPuntero.current = false;
+        }}
+        onFocus={() => {
+          if (!usaPuntero.current) setConFoco(true);
+        }}
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setConFoco(false);
         }}
