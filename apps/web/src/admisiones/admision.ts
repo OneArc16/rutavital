@@ -41,9 +41,6 @@ export type EstadoCapita = { enCapita: true; etiqueta: string } | { enCapita: fa
 
 export const MODALIDAD_ETIQUETA: Record<ContratoCandidato['modalidad'], string> = { capita: 'Cápita', evento: 'Evento', pgp: 'PGP' };
 
-const pesos = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
-export const enPesos = (valor: number) => pesos.format(valor);
-
 /** Admissions are per sede (RLS): the key carries the active sede. */
 export const claveAdmision = (id: string) => ['admision', session.sede(), id] as const;
 

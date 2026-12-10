@@ -7,8 +7,8 @@ import { CursoVidaChip, EstadoAdmisionChip } from '../components/chips';
 import { TIPO_ATENCION_ETIQUETA } from '../components/etiquetas';
 import { Alert, Button, Field, Select } from '../components/ui';
 import { api } from '../lib/api';
+import { enPesos } from '../lib/formato';
 import {
-  enPesos,
   MODALIDAD_ETIQUETA,
   useAccionAdmision,
   useAdmision,

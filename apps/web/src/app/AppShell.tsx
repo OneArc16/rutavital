@@ -38,7 +38,7 @@ export function AppShell({ usuario, sede, sedes }: { usuario: Usuario; sede: Sed
 
   return (
     <div className="flex min-h-dvh">
-      <aside className={`flex shrink-0 flex-col border-r border-borde bg-superficie ${colapsado ? 'w-16' : 'w-56'}`}>
+      <aside className={`flex shrink-0 flex-col border-r border-borde bg-superficie print:hidden ${colapsado ? 'w-16' : 'w-56'}`}>
         <div className="flex h-14 items-center gap-2 px-4 font-semibold text-primario">
           <HeartPulse aria-hidden className="size-5 shrink-0" />
           {!colapsado && 'RutaVital'}
@@ -74,7 +74,7 @@ export function AppShell({ usuario, sede, sedes }: { usuario: Usuario; sede: Sed
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center justify-end gap-4 border-b border-borde bg-superficie px-4">
+        <header className="flex h-14 items-center justify-end gap-4 border-b border-borde bg-superficie px-4 print:hidden">
           <div className="flex items-center gap-2 text-sm">
             <Building2 aria-hidden className="size-4 text-texto-suave" />
             {sedes.length > 1 ? (

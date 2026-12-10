@@ -5,6 +5,8 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AdmisionesPage } from './admisiones/AdmisionesPage';
 import { AdmisionPage } from './admisiones/AdmisionPage';
 import { AgendaPage } from './agenda/AgendaPage';
+import { CajaPage } from './caja/CajaPage';
+import { ReciboPage } from './caja/ReciboPage';
 import { AppShell } from './app/AppShell';
 import { InicioPage } from './app/InicioPage';
 import { PacienteFormPage } from './pacientes/PacienteFormPage';
@@ -97,6 +99,24 @@ function Pantalla() {
                   element={
                     <ConPermiso permiso="admision.gestionar">
                       <AdmisionPage />
+                    </ConPermiso>
+                  }
+                />
+              </Route>
+              <Route path="caja">
+                <Route
+                  index
+                  element={
+                    <ConPermiso permiso="caja.recaudar">
+                      <CajaPage />
+                    </ConPermiso>
+                  }
+                />
+                <Route
+                  path="recibos/:id"
+                  element={
+                    <ConPermiso permiso="caja.recaudar">
+                      <ReciboPage />
                     </ConPermiso>
                   }
                 />
