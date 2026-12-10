@@ -33,27 +33,21 @@ export function AgendaPage() {
 
   return (
     <section className="mx-auto w-full max-w-7xl space-y-6" aria-labelledby="agenda-title">
-      <header className="flex flex-col gap-5 rounded-2xl border border-borde bg-superficie p-5 shadow-sm sm:flex-row sm:items-end sm:justify-between sm:p-6">
-        <div className="flex items-start gap-4">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primario-tenue text-primario">
-            <CalendarDays aria-hidden="true" className="size-5" />
-          </span>
-          <div>
-            <p className="mb-1 text-sm font-medium text-primario">Organización de atenciones</p>
-            <h1 id="agenda-title" className="text-2xl font-semibold tracking-tight sm:text-3xl">Agenda del día</h1>
-            <p className="mt-1 text-sm text-texto-suave">Consulte las atenciones agrupadas por profesional.</p>
-          </div>
-        </div>
+      {/* The sidebar already says where the user is; the title stays for screen readers. */}
+      <h1 id="agenda-title" className="sr-only">
+        Agenda del día
+      </h1>
+      <div className="flex justify-end">
         <label className="flex w-full flex-col gap-1.5 text-sm font-medium sm:w-auto">
           Fecha
           <input
             type="date"
             value={fecha}
             onChange={(e) => e.target.value && setFecha(e.target.value)}
-            className="min-h-11 w-full rounded-xl border border-borde bg-fondo px-3 font-normal text-texto outline-none transition-colors focus-visible:border-primario focus-visible:ring-2 focus-visible:ring-primario/20 sm:w-48"
+            className="min-h-11 w-full rounded-xl border border-borde bg-superficie px-3 font-normal text-texto outline-none transition-colors focus-visible:border-primario focus-visible:ring-2 focus-visible:ring-primario/20 sm:w-48"
           />
         </label>
-      </header>
+      </div>
 
       {isPending && (
         <div role="status" aria-label="Cargando agenda" className="flex min-h-32 items-center justify-center gap-3 rounded-2xl border border-borde bg-superficie text-sm text-texto-suave">

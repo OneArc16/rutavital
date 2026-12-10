@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { nombreCompleto } from '@rutavital/shared';
-import { LoaderCircle, Wallet } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { TIPO_ATENCION_ETIQUETA } from '../components/etiquetas';
@@ -21,15 +21,8 @@ export function CajaPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-      <header className="flex items-start gap-4 rounded-2xl border border-borde bg-superficie p-5 shadow-sm sm:p-6">
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primario-tenue text-primario">
-          <Wallet aria-hidden className="size-5" />
-        </span>
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Caja</h1>
-          <p className="mt-1 text-sm text-texto-suave">Revise los cobros pendientes y consulte los recaudos del día.</p>
-        </div>
-      </header>
+      {/* The sidebar already says where the user is; the title stays for screen readers. */}
+      <h1 className="sr-only">Caja</h1>
 
       <section aria-labelledby="caja-por-cobrar" className="rounded-2xl border border-borde bg-superficie shadow-sm">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-borde px-4 py-4 sm:px-5">

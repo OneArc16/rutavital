@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { cursoDeVida, esFechaValida, hoyEnBogota, nombreCompleto, TIPOS_ATENCION } from '@rutavital/shared';
-import { ClipboardList, LoaderCircle } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useParams } from 'react-router';
 import { CursoVidaChip, EstadoAdmisionChip } from '../components/chips';
@@ -31,18 +31,14 @@ export function AdmisionPage() {
 
   return (
     <section aria-labelledby="admision-titulo" className="mx-auto flex w-full max-w-5xl flex-col gap-5">
-      <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-borde bg-superficie p-5 shadow-sm sm:p-6">
-        <div className="flex min-w-0 items-start gap-4">
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primario-tenue text-primario">
-            <ClipboardList aria-hidden className="size-5" />
-          </span>
-          <div className="min-w-0 [overflow-wrap:anywhere]">
-            <p className="mb-1 text-sm font-medium text-primario">Admisiones</p>
-            <h1 id="admision-titulo" className="text-2xl font-semibold tracking-tight sm:text-3xl">
-              Admisión de {nombreCompleto(a.paciente)}
-            </h1>
-            <p className="mt-1 text-sm text-texto-suave">{a.paciente.tipoDoc} {a.paciente.numDoc}</p>
-          </div>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 [overflow-wrap:anywhere]">
+          <h1 id="admision-titulo" className="text-xl font-semibold tracking-tight">
+            Admisión de {nombreCompleto(a.paciente)}
+          </h1>
+          <p className="text-sm text-texto-suave">
+            {a.paciente.tipoDoc} {a.paciente.numDoc}
+          </p>
         </div>
         <div className="flex items-center gap-2 text-sm text-texto-suave">
           <span>Estado</span>

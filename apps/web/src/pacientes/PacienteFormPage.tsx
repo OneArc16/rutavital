@@ -15,7 +15,7 @@ import {
   TIPO_AFILIADO,
   ZONA,
 } from '@rutavital/shared';
-import { LoaderCircle, Users } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import type { z } from 'zod';
@@ -244,18 +244,13 @@ function FormularioPaciente({ paciente, tipoDoc, numDoc }: { paciente?: Paciente
 
   return (
     <section aria-labelledby="paciente-form-titulo" className="mx-auto w-full max-w-5xl space-y-6">
-      <header className="flex items-start gap-4 rounded-2xl border border-borde bg-superficie p-5 shadow-sm sm:p-6">
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primario-tenue text-primario">
-          <Users aria-hidden className="size-5" />
-        </span>
-        <div className="min-w-0">
-          <p className="mb-1 text-sm font-medium text-primario">Pacientes</p>
-          <h1 id="paciente-form-titulo" className="text-2xl font-semibold tracking-tight sm:text-3xl">
-            {editar ? 'Editar paciente' : 'Registrar paciente'}
-          </h1>
-          <p className="mt-1 text-sm text-texto-suave">Los campos marcados con un asterisco son obligatorios.</p>
-        </div>
-      </header>
+      {/* The sidebar already says where the user is; the title stays for screen readers. */}
+      <div>
+        <h1 id="paciente-form-titulo" className="sr-only">
+          {editar ? 'Editar paciente' : 'Registrar paciente'}
+        </h1>
+        <p className="text-sm text-texto-suave">Los campos marcados con un asterisco son obligatorios.</p>
+      </div>
       <form ref={formulario} onSubmit={guardar} noValidate className="patient-intake flex flex-col gap-6">
         <Grupo titulo="Identificación">
           <Select label="Tipo de documento" {...texto('tipoDoc')}>

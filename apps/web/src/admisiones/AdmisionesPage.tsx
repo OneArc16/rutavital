@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarDays, ClipboardList, Search, type LucideIcon } from 'lucide-react';
+import { ArrowRight, CalendarDays, Search, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { usePermisos } from '../app/modulos';
 
@@ -34,17 +34,10 @@ export function AdmisionesPage() {
 
   return (
     <section aria-labelledby="admisiones-titulo" className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-      <header className="flex items-start gap-4 rounded-2xl border border-borde bg-superficie p-5 shadow-sm sm:p-6">
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primario-tenue text-primario">
-          <ClipboardList aria-hidden className="size-5" />
-        </span>
-        <div className="min-w-0">
-          <h1 id="admisiones-titulo" className="text-2xl font-semibold tracking-tight sm:text-3xl">
-            Admisiones
-          </h1>
-          <p className="mt-1 text-sm text-texto-suave">Una admisión empieza en la ficha del paciente y sigue en la agenda del día.</p>
-        </div>
-      </header>
+      {/* The sidebar already says where the user is; the title stays for screen readers. */}
+      <h1 id="admisiones-titulo" className="sr-only">
+        Admisiones
+      </h1>
 
       <ul className="grid gap-4 sm:grid-cols-2">
         {pasos.map(({ ruta, titulo, descripcion, icono: Icono }, index) => (

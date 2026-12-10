@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { edadEnAnios, hoyEnBogota, nombreCompleto } from '@rutavital/shared';
-import { ChevronDown, LoaderCircle, Stethoscope } from 'lucide-react';
+import { ChevronDown, LoaderCircle } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { Admision } from '../admisiones/admision';
 import { Soportes } from '../admisiones/Soportes';
@@ -27,16 +27,10 @@ export function BandejaPage() {
 
   return (
     <section className="mx-auto w-full max-w-7xl space-y-6" aria-labelledby="bandeja-titulo">
-      <header className="flex items-start gap-4 rounded-2xl border border-borde bg-superficie p-5 shadow-sm sm:p-6">
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primario-tenue text-primario">
-          <Stethoscope aria-hidden className="size-5" />
-        </span>
-        <div className="min-w-0">
-          <p className="mb-1 text-sm font-medium text-primario">Atención clínica</p>
-          <h1 id="bandeja-titulo" className="text-2xl font-semibold tracking-tight sm:text-3xl">Mi bandeja</h1>
-          <p className="mt-1 text-sm text-texto-suave">Consulte los pacientes de hoy y sus soportes. La lista se actualiza automáticamente.</p>
-        </div>
-      </header>
+      {/* The sidebar already says where the user is; the title stays for screen readers. */}
+      <h1 id="bandeja-titulo" className="sr-only">
+        Mi bandeja
+      </h1>
 
       {isPending && (
         <div role="status" className="flex min-h-32 items-center justify-center gap-3 rounded-2xl border border-borde bg-superficie p-4 text-sm text-texto-suave">
