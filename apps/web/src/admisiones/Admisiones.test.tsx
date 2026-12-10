@@ -1,0 +1,178 @@
+import { hoyEnBogota } from '@rutavital/shared';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import App from '../App';
+import { session } from '../lib/api';
+import { apiFalsa, type Ruta } from '../test/api-falsa';
+
+const PERMISOS = ['paciente.leer', 'admision.gestionar'];
+
+const PACIENTE = {
+  id: 'p1',
+  tipoDoc: 'CC',
+  numDoc: '1020304050',
+  nombres: 'Laura',
+  apellidos: 'Gómez',
+  fechaNacimiento: '1990-03-15',
+  edad: 36,
+  esMenor: false,
+  sexoBiologico: 'M',
+  regimen: 'contributivo',
+  tipoAfiliado: 'cotizante',
+  rangoIngreso: 'B',
+  eps: { codigo: 'EPS001', nombre: 'EPS Demo' },
+  municipio: { codigo: '05001', nombre: 'Medellín', departamentoNombre: 'Antioquia' },
+  acompanantes: [],
+};
+
+const REGISTRADA = {
+  id: 'ad1',
+  estado: 'registrada',
+  pacienteId: 'p1',
+  tipoAtencion: null,
+  cursoVida: null,
+  fechaAtencion: null,
+  profesional: null,
+  contratoId: null,
+  cucon: null,
+  modalidadContrato: null,
+  numeroAutorizacion: null,
+  cobroConcepto: null,
+  cobroValor: null,
+  cobroExonerado: false,
+  cobroPendiente: false,
+  cobroMotivo: null,
+  motivoAnulacion: null,
+  paciente: { id: 'p1', tipoDoc: 'CC', numDoc: '1020304050', nombres: 'Laura', apellidos: 'Gómez', fechaNacimiento: '1990-03-15' },
+};
+
+const ACTIVADA = {
+  ...REGISTRADA,
+  estado: 'activada',
+  tipoAtencion: 'consulta_externa',
+  cursoVida: 'adultez',
+  fechaAtencion: hoyEnBogota(),
+  profesional: { id: 'pr1', profesion: 'medicina', nombre: 'Juan Álvarez' },
+  contratoId: 'c1',
+  modalidadContrato: 'evento',
+  cobroConcepto: 'cuota_moderadora',
+  cobroValor: 4700,
+  cobroMotivo: 'Contributivo · cotizante · rango B',
+};
+
+const PROFESIONALES = [
+  { id: 'pr1', profesion: 'medicina', especialidad: null, nombre: 'Juan Álvarez' },
+  { id: 'pr2', profesion: 'enfermeria', especialidad: null, nombre: 'Marta Ruiz' },
+];
+const CONTRATO = { id: 'c1', numero: 'CT-001', modalidad: 'evento', epsCodigo: 'EPS001' };
+
+function rutasActivacion(contratos: unknown[], extra: Record<string, Ruta> = {}) {
+  return {
+    'GET /admisiones/ad1': { status: 200, body: REGISTRADA },
+    'GET /profesionales': { status: 200, body: PROFESIONALES },
+    'GET /admisiones/ad1/contratos': { status: 200, body: contratos },
+    'GET /pacientes/p1/capita': { status: 200, body: { enCapita: false, motivo: 'La EPS no tiene contrato de cápita vigente en esta sede.' } },
+    ...extra,
+  };
+}
+
+function abrir(ruta: string) {
+  window.history.pushState({}, '', ruta);
+  render(<App />);
+}
+
+describe('admissions (T9)', () => {
+  beforeEach(() => session.clear());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('registers an admission from the patient card and opens it', async () => {
+    const calls = apiFalsa(PERMISOS, {
+      'GET /pacientes': { status: 200, body: PACIENTE },
+      'POST /admisiones': { status: 201, body: REGISTRADA },
+      ...rutasActivacion([CONTRATO]),
+    });
+    abrir('/pacientes?tipoDoc=CC&numDoc=1020304050');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /registrar admisión/i }));
+
+    expect(await screen.findByRole('heading', { name: 'Admisión de Laura Gómez' })).toBeInTheDocument();
+    expect(screen.getByText('Registrada')).toBeInTheDocument();
+    expect(calls.find((c) => c.key === 'POST /admisiones')?.body).toEqual({ pacienteId: 'p1' });
+  });
+
+  it('activates an admission: life course preview, single contract, then the settlement', async () => {
+    const calls = apiFalsa(
+      PERMISOS,
+      rutasActivacion([CONTRATO], { 'POST /admisiones/ad1/activar': { status: 200, body: ACTIVADA } }),
+    );
+    abrir('/admisiones/ad1');
+    const user = userEvent.setup();
+    const form = await screen.findByRole('form', { name: 'Activar admisión' });
+
+    expect(within(form).getByText('Adultez')).toBeInTheDocument();
+    expect(await within(form).findByText(/CT-001/)).toBeInTheDocument();
+    expect(within(form).getByText('La EPS no tiene contrato de cápita vigente en esta sede.')).toBeInTheDocument();
+
+    await user.selectOptions(within(form).getByLabelText('Tipo de atención'), 'consulta_externa');
+    await user.selectOptions(await within(form).findByLabelText('Profesional'), 'pr1');
+    await user.click(within(form).getByRole('button', { name: /activar/i }));
+
+    expect(await screen.findByText('Activada')).toBeInTheDocument();
+    expect(screen.getByText(/4\.700/)).toBeInTheDocument();
+    expect(screen.getByText('Contributivo · cotizante · rango B')).toBeInTheDocument();
+    expect(calls.find((c) => c.key === 'POST /admisiones/ad1/activar')?.body).toEqual({
+      tipoAtencion: 'consulta_externa',
+      profesionalId: 'pr1',
+      fechaAtencion: hoyEnBogota(),
+      contratoId: 'c1',
+    });
+  });
+
+  it('asks to choose when several contracts are in force', async () => {
+    const calls = apiFalsa(PERMISOS, rutasActivacion([CONTRATO, { ...CONTRATO, id: 'c2', numero: 'CT-002' }]));
+    abrir('/admisiones/ad1');
+    const user = userEvent.setup();
+    const form = await screen.findByRole('form', { name: 'Activar admisión' });
+    await user.selectOptions(within(form).getByLabelText('Tipo de atención'), 'ruta_pym');
+    await user.selectOptions(await within(form).findByLabelText('Profesional'), 'pr2');
+    await within(form).findByRole('option', { name: /CT-002/ });
+    await user.click(within(form).getByRole('button', { name: /activar/i }));
+
+    expect(await within(form).findByText('Elija el contrato.')).toBeInTheDocument();
+    expect(calls.some((c) => c.key === 'POST /admisiones/ad1/activar')).toBe(false);
+  });
+
+  it('cancels an admission with a reason', async () => {
+    const calls = apiFalsa(PERMISOS, {
+      'GET /admisiones/ad1': { status: 200, body: ACTIVADA },
+      'POST /admisiones/ad1/anular': (body) => ({
+        status: 200,
+        body: { ...ACTIVADA, estado: 'anulada', motivoAnulacion: (body as { motivo: string }).motivo },
+      }),
+    });
+    abrir('/admisiones/ad1');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Anular' }));
+    await user.type(screen.getByLabelText('Motivo de anulación'), 'Paciente se retiró');
+    await user.click(screen.getByRole('button', { name: 'Confirmar anulación' }));
+
+    expect(await screen.findByText('Anulada')).toBeInTheDocument();
+    expect(screen.getByText('Paciente se retiró')).toBeInTheDocument();
+    expect(calls.find((c) => c.key === 'POST /admisiones/ad1/anular')?.body).toEqual({ motivo: 'Paciente se retiró' });
+  });
+
+  it('marks a no-show on an activated admission', async () => {
+    const calls = apiFalsa(PERMISOS, {
+      'GET /admisiones/ad1': { status: 200, body: ACTIVADA },
+      'POST /admisiones/ad1/no-asistio': { status: 200, body: { ...ACTIVADA, estado: 'no_asistio' } },
+    });
+    abrir('/admisiones/ad1');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'No asistió' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar inasistencia' }));
+
+    expect(await screen.findByText('No asistió', { selector: 'span' })).toBeInTheDocument();
+    expect(calls.some((c) => c.key === 'POST /admisiones/ad1/no-asistio')).toBe(true);
+  });
+});

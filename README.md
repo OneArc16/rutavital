@@ -136,6 +136,7 @@ Catalogs: `tipo-documento`, `divipola`, `cie10`, `cups`, `eps`, `ocupacion`. Fil
 - Inactivity: successful authenticated requests restart the clock; a warning with a countdown and "Seguir conectado" appears at 55 minutes; the session closes at 60.
 - Validation rules (patients, password policy) come from `@rutavital/shared`, the same code the API runs.
 - Patients (`/pacientes`): search by document; when nobody has it, "Registrar paciente" opens the form with the document filled in. Registration checks the shared rules before sending (EPS unless uninsured, companion for minors, data-processing authorization); edition sends only the fields that changed. Companions are added only at registration for now.
+- Admissions: "Registrar admisión" on the patient card opens `/admisiones/:id`. Activation picks the attention type, professional, date (today or later), authorization number and, when several are in force, the contract; it previews the life course (computed with the shared `cursoDeVida`) and the capitation status, and then shows the settlement the API computed. Cancelling asks for a reason; a no-show applies only to activated admissions. Agenda rows link to their admission.
 - Design tokens (plan palette, Inter, 8 px radius, 40 px controls) are in `apps/web/src/index.css`; the optional dark mode's contrast is not verified yet.
 
 ## Database roles

@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { hoyEnBogota, type CursoVida, type EstadoAdmision, type TipoAtencion } from '@rutavital/shared';
 import { CalendarDays, LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
+import { usePermisos } from '../app/modulos';
 import { CursoVidaChip, EstadoAdmisionChip } from '../components/chips';
 import { TIPO_ATENCION_ETIQUETA } from '../components/etiquetas';
 import { Alert } from '../components/ui';
@@ -23,6 +25,7 @@ interface Agenda {
 /** Plan: "Agenda del día: lista por profesional con estado de cada paciente". */
 export function AgendaPage() {
   const [fecha, setFecha] = useState(hoyEnBogota);
+  const puedeAbrir = usePermisos().has('admision.gestionar');
   const { data, isPending, error } = useQuery({
     queryKey: ['agenda', session.sede(), fecha],
     queryFn: () => api.get<Agenda>(`/agenda?fecha=${fecha}`),
@@ -60,7 +63,13 @@ export function AgendaPage() {
               {admisiones.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center gap-3 border-b border-borde px-4 py-2 text-sm last:border-b-0">
                   <span className="min-w-48 font-medium">
-                    {a.paciente.nombres} {a.paciente.apellidos}
+                    {puedeAbrir ? (
+                      <Link to={`/admisiones/${a.id}`} className="text-primario hover:underline">
+                        {a.paciente.nombres} {a.paciente.apellidos}
+                      </Link>
+                    ) : (
+                      `${a.paciente.nombres} ${a.paciente.apellidos}`
+                    )}
                   </span>
                   <span className="text-texto-suave">
                     {a.paciente.tipoDoc} {a.paciente.numDoc}

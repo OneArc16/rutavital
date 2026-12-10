@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { LoaderCircle } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { AdmisionesPage } from './admisiones/AdmisionesPage';
+import { AdmisionPage } from './admisiones/AdmisionPage';
 import { AgendaPage } from './agenda/AgendaPage';
 import { AppShell } from './app/AppShell';
 import { InicioPage } from './app/InicioPage';
@@ -77,6 +79,24 @@ function Pantalla() {
                   element={
                     <ConPermiso permiso="paciente.editar">
                       <PacienteFormPage modo="editar" />
+                    </ConPermiso>
+                  }
+                />
+              </Route>
+              <Route path="admisiones">
+                <Route
+                  index
+                  element={
+                    <ConPermiso permiso="admision.gestionar">
+                      <AdmisionesPage />
+                    </ConPermiso>
+                  }
+                />
+                <Route
+                  path=":id"
+                  element={
+                    <ConPermiso permiso="admision.gestionar">
+                      <AdmisionPage />
                     </ConPermiso>
                   }
                 />

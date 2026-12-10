@@ -1,6 +1,7 @@
 import { LoaderCircle, Search, UserPlus, Users } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useRegistrarAdmision } from '../admisiones/admision';
 import { usePermisos } from '../app/modulos';
 import { Alert, Button, Field, Select } from '../components/ui';
 import {
@@ -67,13 +68,16 @@ export function PacientesPage() {
           )}
         </div>
       )}
-      {paciente && <FichaPaciente paciente={paciente} puedeEditar={permisos.has('paciente.editar')} />}
+      {paciente && (
+        <FichaPaciente paciente={paciente} puedeEditar={permisos.has('paciente.editar')} puedeAdmitir={permisos.has('admision.gestionar')} />
+      )}
     </section>
   );
 }
 
-function FichaPaciente({ paciente: p, puedeEditar }: { paciente: Paciente; puedeEditar: boolean }) {
+function FichaPaciente({ paciente: p, puedeEditar, puedeAdmitir }: { paciente: Paciente; puedeEditar: boolean; puedeAdmitir: boolean }) {
   const id = useId();
+  const registrar = useRegistrarAdmision();
   const datos: [string, string][] = [
     ['Edad', p.edad === 1 ? '1 año' : `${p.edad} años`],
     ['Fecha de nacimiento', p.fechaNacimiento],
@@ -102,7 +106,17 @@ function FichaPaciente({ paciente: p, puedeEditar }: { paciente: Paciente; puede
             Editar datos
           </Link>
         )}
+        {puedeAdmitir && (
+          <Button className={puedeEditar ? '' : 'ml-auto'} onClick={() => registrar.mutate(p.id)} cargando={registrar.isPending}>
+            Registrar admisión
+          </Button>
+        )}
       </header>
+      {registrar.error && (
+        <div className="px-4 pt-3">
+          <Alert tono="error">{registrar.error.message}</Alert>
+        </div>
+      )}
       <dl className="grid gap-x-6 gap-y-3 px-4 py-4 text-sm sm:grid-cols-2">
         {datos.map(([etiqueta, valor]) => (
           <div key={etiqueta}>
