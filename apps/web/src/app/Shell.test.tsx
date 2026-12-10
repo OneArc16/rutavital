@@ -118,13 +118,35 @@ describe('application shell (T9)', () => {
     expect(calls.some((c) => c.startsWith('GET /agenda?fecha='))).toBe(true);
   });
 
-  it('collapses the sidebar to icons, keeping accessible names', async () => {
+  it('keeps the sidebar as icons until hovered, and can pin it open', async () => {
+    localStorage.removeItem('rv.menu.fijado');
     api([RECEPCION]);
     render(<App />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Contraer menú' }));
-    const nav = screen.getByRole('navigation', { name: 'Módulos' });
+    const menu = await screen.findByRole('complementary', { name: 'Menú principal' });
+    const nav = within(menu).getByRole('navigation', { name: 'Módulos' });
     expect(within(nav).getByRole('link', { name: 'Agenda' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Expandir menú' })).toBeInTheDocument();
+    expect(menu).toHaveAttribute('data-abierto', 'false');
+
+    await user.hover(menu);
+    await vi.waitFor(() => expect(menu).toHaveAttribute('data-abierto', 'true'));
+    await user.unhover(menu);
+    await vi.waitFor(() => expect(menu).toHaveAttribute('data-abierto', 'false'));
+
+    await user.click(within(menu).getByRole('button', { name: 'Fijar menú abierto' }));
+    await user.unhover(menu);
+    expect(menu).toHaveAttribute('data-abierto', 'true');
+    expect(within(menu).getByRole('button', { name: 'Soltar menú' })).toBeInTheDocument();
+  });
+
+  it('opens the sidebar while the keyboard moves through it', async () => {
+    localStorage.removeItem('rv.menu.fijado');
+    api([RECEPCION]);
+    render(<App />);
+    const user = userEvent.setup();
+    const menu = await screen.findByRole('complementary', { name: 'Menú principal' });
+    await user.tab();
+    expect(menu.contains(document.activeElement)).toBe(true);
+    expect(menu).toHaveAttribute('data-abierto', 'true');
   });
 });
