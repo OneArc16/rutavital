@@ -30,7 +30,7 @@ Assumption (not explicit in the plan): "anular" is allowed from registrada and a
 | T6 | S9 | inline | done | 60e203e + see Log L8 |
 | T7 | S9, S4 | inline | done | T7a–T7f, see Log L10–L17 |
 | T8 | S9 | inline | done | 81dbb51, 347a7c2, 2cacde4, fix f438f93 (verifier: 2 blockers fixed, rechecked) |
-| T9 | S1, S2, S7 | inline | in progress | 4e68e42 (C1), bc2d105 + b383c3c (C2), a3a8673 + ec0a56e (C3), 92f4fa5 + 64d6fd7 (C4), C5 see L27 |
+| T9 | S1, S2, S7 | inline | in progress | 4e68e42 (C1), bc2d105 + b383c3c (C2), a3a8673 + ec0a56e (C3), 92f4fa5 + 64d6fd7 (C4), c47daf3 (C5) |
 
 - T1: `profesional` table and API (ReTHUS, profession: medicina, enfermeria, odontologia; specialty), scoped like user administration.
 - T2: `admision` table with RLS (first per-sede table), shared state machine and life-course calculation.
