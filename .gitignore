@@ -11,3 +11,5 @@ coverage/
 .codegraph/
 # Prisma client is generated (pnpm db:generate)
 apps/api/src/generated/
+# Windows download metadata (WSL)
+*:Zone.Identifier
