@@ -152,6 +152,18 @@ describe('application shell (T9)', () => {
     expect(menu).toHaveAttribute('data-abierto', 'false');
   });
 
+  it('keeps sede, user and sign-out in the sidebar, with no top bar', async () => {
+    api([RECEPCION, CONSULTORIO]);
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Sede Centro/ }));
+    const menu = await screen.findByRole('complementary', { name: 'Menú principal' });
+    expect(within(menu).getByLabelText('Sede activa')).toHaveValue('a');
+    expect(within(menu).getByText('María García')).toBeInTheDocument();
+    expect(within(menu).getByRole('button', { name: 'Salir' })).toBeInTheDocument();
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+  });
+
   it('opens the sidebar while the keyboard moves through it', async () => {
     localStorage.removeItem('rv.menu.fijado');
     api([RECEPCION]);

@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { useAuth, type SedeAcceso, type Usuario } from '../auth/auth';
 import { AvisoInactividad } from '../auth/AvisoInactividad';
-import { Button } from '../components/ui';
 import { useModulos } from './modulos';
 
 const FIJADO_KEY = 'rv.menu.fijado';
@@ -91,6 +90,28 @@ export function AppShell({ usuario, sede, sedes }: { usuario: Usuario; sede: Sed
           <span className={`text-lg font-semibold tracking-tight text-primario ${etiqueta}`}>RutaVital</span>
         </div>
 
+        <div className="shrink-0 px-3 pt-2">
+          <div title={abierto ? undefined : sede.nombre} className="flex min-h-11 items-center gap-3 rounded-xl bg-fondo px-3">
+            <Building2 aria-hidden className="size-5 shrink-0 text-primario" />
+            {sedes.length > 1 ? (
+              <select
+                aria-label="Sede activa"
+                value={sede.sedeId}
+                onChange={(e) => elegirSede(sedes.find((s) => s.sedeId === e.target.value)!)}
+                className={`min-h-9 min-w-0 flex-1 truncate bg-transparent text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-primario ${etiqueta}`}
+              >
+                {sedes.map((s) => (
+                  <option key={s.sedeId} value={s.sedeId}>
+                    {s.nombre}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className={`min-w-0 truncate text-sm font-medium ${etiqueta}`}>{sede.nombre}</span>
+            )}
+          </div>
+        </div>
+
         <p className={`px-6 pt-4 pb-2 text-xs font-medium tracking-wide text-texto-suave uppercase ${etiqueta}`}>Menú</p>
         <nav aria-label="Módulos" className="flex flex-1 flex-col gap-1 overflow-y-auto px-3">
           {modulos.map(({ ruta, etiqueta: nombre, icono: Icono }) => (
@@ -120,7 +141,25 @@ export function AppShell({ usuario, sede, sedes }: { usuario: Usuario; sede: Sed
           ))}
         </nav>
 
-        <div className="shrink-0 border-t border-borde p-3">
+        <div className="flex shrink-0 flex-col gap-1 border-t border-borde p-3">
+          <div title={abierto ? undefined : `${usuario.nombres} ${usuario.apellidos}`} className="flex min-h-11 items-center gap-3 px-1.5">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primario-tenue text-xs font-semibold text-primario" aria-hidden>
+              {iniciales}
+            </span>
+            <span className={`min-w-0 truncate text-sm font-medium ${etiqueta}`}>
+              {usuario.nombres} {usuario.apellidos}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void salir()}
+            aria-label="Salir"
+            title={abierto ? undefined : 'Salir'}
+            className="flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-sm text-texto-suave transition-colors hover:bg-peligro/10 hover:text-peligro focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none"
+          >
+            <LogOut aria-hidden className="size-5 shrink-0" />
+            <span className={etiqueta}>Salir</span>
+          </button>
           <button
             type="button"
             onClick={alternarFijado}
@@ -136,39 +175,6 @@ export function AppShell({ usuario, sede, sedes }: { usuario: Usuario; sede: Sed
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-3 border-b border-borde bg-superficie/95 px-4 backdrop-blur-sm print:hidden sm:px-6">
-          <div className="flex min-w-0 items-center gap-2 rounded-full bg-fondo px-3 py-2 text-sm">
-            <Building2 aria-hidden className="size-4 shrink-0 text-primario" />
-            {sedes.length > 1 ? (
-              <select
-                aria-label="Sede activa"
-                value={sede.sedeId}
-                onChange={(e) => elegirSede(sedes.find((s) => s.sedeId === e.target.value)!)}
-                className="min-h-8 min-w-0 max-w-40 truncate bg-transparent font-medium outline-none focus-visible:ring-2 focus-visible:ring-primario sm:max-w-64"
-              >
-                {sedes.map((s) => (
-                  <option key={s.sedeId} value={s.sedeId}>
-                    {s.nombre}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <span className="truncate font-medium text-texto">{sede.nombre}</span>
-            )}
-          </div>
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            <div className="flex size-9 items-center justify-center rounded-full bg-primario-tenue text-xs font-semibold text-primario" aria-hidden="true">
-              {iniciales}
-            </div>
-            <p className="hidden max-w-40 truncate text-sm font-medium sm:block">
-              {usuario.nombres} {usuario.apellidos}
-            </p>
-            <Button variant="fantasma" onClick={() => void salir()} aria-label="Salir">
-              <LogOut aria-hidden className="size-4" />
-              <span className="hidden sm:inline">Salir</span>
-            </Button>
-          </div>
-        </header>
         <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
           <Outlet />
         </main>
