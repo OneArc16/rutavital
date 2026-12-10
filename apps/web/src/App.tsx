@@ -5,6 +5,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AdmisionesPage } from './admisiones/AdmisionesPage';
 import { AdmisionPage } from './admisiones/AdmisionPage';
 import { AgendaPage } from './agenda/AgendaPage';
+import { BandejaPage } from './bandeja/BandejaPage';
 import { CajaPage } from './caja/CajaPage';
 import { ReciboPage } from './caja/ReciboPage';
 import { AppShell } from './app/AppShell';
@@ -121,6 +122,14 @@ function Pantalla() {
                   }
                 />
               </Route>
+              <Route
+                path="bandeja"
+                element={
+                  <ConPermiso permiso="hc.escribir">
+                    <BandejaPage />
+                  </ConPermiso>
+                }
+              />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>
