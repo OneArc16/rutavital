@@ -168,6 +168,7 @@ export class ImportacionesService {
       const texto = error instanceof Error ? error.message : '';
       if (texto.includes('lote_no_encontrado')) throw new NotFoundException('Lote no encontrado.');
       if (texto.includes('lote_con_atenciones')) throw new ConflictException('No se puede revertir: hay pacientes del lote con atenciones.');
+      if (texto.includes('lote_con_citas')) throw new ConflictException('No se puede revertir: hay pacientes del lote con citas.');
       if (texto.includes('lote_no_completado')) throw new ConflictException('Solo se revierte un lote completado o fallido.');
       throw error;
     }

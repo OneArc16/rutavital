@@ -426,6 +426,24 @@ describe('bulk patient import: template and preview (Fase 2 T8)', () => {
       }
     });
 
+    it('refuses while a patient of the batch has an appointment', async () => {
+      const nuevo = fila();
+      const id = await procesado([nuevo]);
+      const p = (await buscar(nuevo.num_doc as string))!;
+      const sede = await createSede(ctx.prisma);
+      const medico = await createUser(ctx.prisma);
+      const profesional = await ctx.prisma.profesional.create({ data: { usuarioId: medico.id, registroRethus: `IC${medico.id.slice(-10)}`, profesion: 'medicina' } });
+      const inicio = new Date(Date.now() + 86_400_000);
+      await ctx.prisma.withSede(sede, (tx) =>
+        tx.cita.create({ data: { sedeId: sede, pacienteId: p.id, profesionalId: profesional.id, inicio, fin: new Date(inicio.getTime() + 1_200_000), asignadaPorId: medico.id } }),
+      );
+
+      const res = await http().post(`/importaciones/pacientes/${id}/revertir`).set(headers);
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe('No se puede revertir: hay pacientes del lote con citas.');
+      expect(await buscar(nuevo.num_doc as string)).not.toBeNull();
+    });
+
     it('reverts a batch only once, and only when completed', async () => {
       const id = await procesado([fila()]);
       expect((await http().post(`/importaciones/pacientes/${id}/revertir`).set(headers)).status).toBe(200);
