@@ -16,7 +16,13 @@ describe('catalog lookup for forms (T9)', () => {
     headers = { Authorization: `Bearer ${body.accessToken as string}`, 'x-sede-id': sedeId };
     const vigenteDesde = new Date('2026-01-01T00:00:00Z');
     await ctx.prisma.catalogoEps.createMany({
-      data: [{ codigo: 'EPSX99', nombre: 'EPS retirada', vigenteDesde, activo: false }],
+      data: [
+        { codigo: 'EPSX99', nombre: 'EPS retirada', vigenteDesde, activo: false },
+        { codigo: 'EPSC01', nombre: 'EPS UNO', regimenes: 'EPS REGIMEN CONTRIBUTIVO', vigenteDesde },
+        { codigo: 'EPSS01', nombre: 'EPS UNO', regimenes: 'EPS REGIMEN SUBSIDIADO MOVILIDAD', vigenteDesde },
+        { codigo: 'EASC01', nombre: 'ENTIDAD ADAPTADA', regimenes: 'ENTIDAD ADAPTADA', vigenteDesde },
+        { codigo: 'RESC01', nombre: 'MAGISTERIO', regimenes: 'REGIMEN ESPECIAL Y DE EXCEPCION', vigenteDesde },
+      ],
       skipDuplicates: true,
     });
   });
@@ -38,6 +44,25 @@ describe('catalog lookup for forms (T9)', () => {
     const eps = await http().get('/catalogos/eps').set(headers);
     expect(eps.body).toContainEqual({ codigo: TEST_EPS, nombre: 'EPS de pruebas' });
     expect(eps.body.some((e: { codigo: string }) => e.codigo === 'EPSX99')).toBe(false);
+  });
+
+  it("filters EPS by the patient's regime, keeping those without a classification", async () => {
+    const codigos = async (regimen: string) =>
+      ((await http().get(`/catalogos/eps?regimen=${regimen}`).set(headers)).body as { codigo: string }[]).map((e) => e.codigo);
+
+    const contributivo = await codigos('contributivo');
+    expect(contributivo).toEqual(expect.arrayContaining(['EPSC01', 'EASC01', TEST_EPS]));
+    expect(contributivo).not.toContain('EPSS01');
+    expect(contributivo).not.toContain('RESC01');
+
+    const subsidiado = await codigos('subsidiado');
+    expect(subsidiado).toContain('EPSS01');
+    expect(subsidiado).not.toContain('EPSC01');
+
+    expect(await codigos('especial')).toContain('RESC01');
+    expect(await codigos('excepcion')).toContain('RESC01');
+    expect(await codigos('no_asegurado')).toEqual([]);
+    expect((await http().get('/catalogos/eps?regimen=otro').set(headers)).status).toBe(400);
   });
 
   it('searches municipalities by name or code, with their department', async () => {
