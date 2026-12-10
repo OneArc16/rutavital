@@ -1,4 +1,4 @@
-import { LoaderCircle, Search, UserPlus, Users } from 'lucide-react';
+import { LoaderCircle, Search, UserPlus } from 'lucide-react';
 import { nombreCompleto } from '@rutavital/shared';
 import { useId, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -36,16 +36,10 @@ export function PacientesPage() {
 
   return (
     <section aria-labelledby="pacientes-titulo" className="mx-auto w-full max-w-7xl space-y-6">
-      <header className="flex items-start gap-4 rounded-2xl border border-borde bg-superficie p-5 shadow-sm sm:p-6">
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primario-tenue text-primario">
-          <Users aria-hidden className="size-5" />
-        </span>
-        <div className="min-w-0">
-          <p className="mb-1 text-sm font-medium text-primario">Registro de pacientes</p>
-          <h1 id="pacientes-titulo" className="text-2xl font-semibold tracking-tight sm:text-3xl">Pacientes</h1>
-          <p className="mt-1 text-sm text-texto-suave">Consulte la ficha de un paciente antes de registrar una admisión.</p>
-        </div>
-      </header>
+      {/* The sidebar already says where the user is; the title stays for screen readers. */}
+      <h1 id="pacientes-titulo" className="sr-only">
+        Pacientes
+      </h1>
 
       <form onSubmit={buscar} role="search" aria-labelledby="pacientes-busqueda" className="rounded-2xl border border-borde bg-superficie p-4 shadow-sm sm:p-5">
         <h2 id="pacientes-busqueda" className="mb-4 font-semibold">Buscar por documento</h2>
