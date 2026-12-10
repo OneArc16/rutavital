@@ -56,46 +56,66 @@ export function Acompanantes({ paciente: p, puedeEditar }: { paciente: Paciente;
   if (!puedeEditar && p.acompanantes.length === 0) return null;
 
   return (
-    <section aria-labelledby={id} className="border-t border-borde px-4 py-3 text-sm">
-      <h3 id={id} className="mb-2 font-medium">
-        Acompañantes
-      </h3>
-      {p.acompanantes.length === 0 && <p className="text-texto-suave">Sin acompañantes registrados.</p>}
-      <ul className="flex flex-col gap-2">
+    <section aria-labelledby={id} className="border-t border-borde px-4 py-4 text-sm sm:px-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <h3 id={id} className="font-semibold">
+            Acompañantes
+          </h3>
+          {p.acompanantes.length > 0 && (
+            <span className="rounded-full bg-primario-tenue px-2 py-0.5 text-xs font-medium text-primario">{p.acompanantes.length}</span>
+          )}
+        </div>
+        {puedeEditar && !agregando && (
+          <Button variant="contorno" onClick={() => setAgregando(true)}>
+            <UserPlus aria-hidden className="size-4" /> Agregar acompañante
+          </Button>
+        )}
+      </div>
+
+      {p.acompanantes.length === 0 && (
+        <p className="rounded-xl border border-dashed border-borde px-4 py-5 text-center text-texto-suave">Sin acompañantes registrados.</p>
+      )}
+      <ul role="list" className="grid gap-3 sm:grid-cols-2">
         {p.acompanantes.map((a) => (
-          <li key={a.id ?? a.nombre} className="flex flex-wrap items-center gap-3">
-            <span>
-              {a.nombre} ({a.parentesco}) · {a.telefono}
-              {a.documento && ` · ${a.documento}`}
-            </span>
+          <li key={a.id ?? a.nombre} className="flex flex-col gap-3 rounded-xl border border-borde bg-fondo p-4">
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <p className="flex flex-wrap items-center gap-2 font-semibold">
+                {a.nombre}
+                <span className="rounded-full bg-superficie px-2 py-0.5 text-xs font-medium text-texto-suave">{a.parentesco}</span>
+              </p>
+              <p className="mt-1 text-texto-suave">
+                {a.telefono}
+                {a.documento && ` · ${a.documento}`}
+              </p>
+            </div>
             {puedeEditar && a.id && !unicoDeMenor && confirmando !== a.id && (
-              <Button variant="fantasma" aria-label={`Desactivar a ${a.nombre}`} onClick={() => setConfirmando(a.id)}>
+              <Button variant="fantasma" className="self-start" aria-label={`Desactivar a ${a.nombre}`} onClick={() => setConfirmando(a.id)}>
                 Desactivar
               </Button>
             )}
             {confirmando === a.id && (
-              <span className="flex items-center gap-2">
-                <span>¿Desactivar?</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-texto-suave">¿Desactivar?</span>
                 <Button onClick={() => desactivar.mutate(a.id!)} cargando={desactivar.isPending}>
                   Confirmar
                 </Button>
                 <Button variant="fantasma" onClick={() => setConfirmando(undefined)}>
                   Cancelar
                 </Button>
-              </span>
+              </div>
             )}
           </li>
         ))}
       </ul>
-      {puedeEditar && unicoDeMenor && <p className="mt-2 text-texto-suave">Un menor de edad debe conservar al menos un acompañante.</p>}
-
-      {puedeEditar && !agregando && (
-        <Button variant="contorno" className="mt-3" onClick={() => setAgregando(true)}>
-          <UserPlus aria-hidden className="size-4" /> Agregar acompañante
-        </Button>
+      {puedeEditar && unicoDeMenor && (
+        <p className="mt-3 rounded-control border-l-2 border-advertencia bg-fondo px-3 py-2 text-texto-suave">
+          Un menor de edad debe conservar al menos un acompañante.
+        </p>
       )}
+
       {agregando && (
-        <form onSubmit={enviar} noValidate className="mt-3 grid gap-3 sm:grid-cols-2">
+        <form onSubmit={enviar} noValidate className="mt-4 grid gap-3 rounded-xl border border-borde bg-fondo p-4 sm:grid-cols-2">
           <Field label="Nombre" autoComplete="off" value={v.nombre} onChange={(e) => setV({ ...v, nombre: e.target.value })} error={errores.nombre} />
           <Field label="Parentesco" autoComplete="off" value={v.parentesco} onChange={(e) => setV({ ...v, parentesco: e.target.value })} error={errores.parentesco} />
           <Field label="Teléfono" type="tel" autoComplete="off" value={v.telefono} onChange={(e) => setV({ ...v, telefono: e.target.value })} error={errores.telefono} />

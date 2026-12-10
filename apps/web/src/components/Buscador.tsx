@@ -83,7 +83,7 @@ export function Buscador<T>({
           id={`${id}-lista`}
           role="listbox"
           aria-label={nombreLista}
-          className="absolute top-full z-10 mt-1 max-h-64 w-full overflow-auto rounded-control border border-borde bg-superficie shadow-sm"
+          className="absolute top-full z-10 mt-1 max-h-64 w-full overflow-auto rounded-xl border border-borde bg-superficie p-1 shadow-lg shadow-primario/8"
         >
           {opciones.map((o, i) => (
             <li
@@ -94,7 +94,7 @@ export function Buscador<T>({
               // Keep focus in the input so blur does not close the list before the click lands.
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => elegir(o)}
-              className={`cursor-pointer px-3 py-2 text-sm ${i === activo ? 'bg-primario-tenue' : ''}`}
+              className={`cursor-pointer rounded-control px-3 py-2 text-sm ${i === activo ? 'bg-primario-tenue text-primario' : ''}`}
             >
               {contenido(o)}
             </li>

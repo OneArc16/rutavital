@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, FileText } from 'lucide-react';
+import { Download, FileText, Upload } from 'lucide-react';
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { Alert, Button, Select } from '../components/ui';
 import { api, session } from '../lib/api';
@@ -71,74 +71,100 @@ export function Soportes({ admisionId, puedeSubir }: { admisionId: string; puede
   }
 
   return (
-    <section aria-labelledby={id} className="rounded-control border border-borde bg-superficie">
-      <h2 id={id} className="border-b border-borde px-4 py-3 font-semibold">
-        Soportes
-      </h2>
-      <div className="flex flex-col gap-4 px-4 py-3">
-        {lista.error && <Alert tono="error">{lista.error.message}</Alert>}
-        {lista.data?.length === 0 && <p className="text-sm text-texto-suave">Sin soportes adjuntos.</p>}
+    <section aria-labelledby={id} className="rounded-2xl border border-borde bg-superficie shadow-sm">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-borde px-4 py-4 sm:px-5">
+        <div>
+          <h2 id={id} className="text-lg font-semibold tracking-tight">
+            Soportes
+          </h2>
+          <p className="mt-1 text-sm text-texto-suave">Autorización, orden o carné que respaldan la atención.</p>
+        </div>
         {lista.data && lista.data.length > 0 && (
-          <ul className="divide-y divide-borde text-sm">
-            {lista.data.map((s) => (
-              <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                <FileText aria-hidden className="size-4 text-texto-suave" />
-                <span className="font-medium">{s.nombreOriginal}</span>
-                <span className="text-texto-suave">
-                  {TIPOS[s.tipo]} · {tamano(s.tamanoBytes)} · {fechaHora(s.subidoEn)}
-                </span>
-                <Button
-                  variant="fantasma"
-                  className="ml-auto"
-                  aria-label={`Descargar ${s.nombreOriginal}`}
-                  onClick={() => descargar.mutate(s)}
-                  cargando={descargar.isPending && descargar.variables?.id === s.id}
-                >
-                  <Download aria-hidden className="size-4" />
-                </Button>
-              </li>
-            ))}
-          </ul>
+          <span className="rounded-full bg-primario-tenue px-3 py-1 text-sm font-medium text-primario">
+            {lista.data.length} {lista.data.length === 1 ? 'archivo' : 'archivos'}
+          </span>
         )}
-        {descargar.error && <Alert tono="error">{descargar.error.message}</Alert>}
+      </header>
 
-        {puedeSubir && (
-          <form onSubmit={enviar} noValidate className="flex flex-wrap items-end gap-3">
-            <Select label="Tipo de soporte" value={tipo} onChange={(e) => setTipo(e.target.value as TipoSoporte)}>
-              {Object.entries(TIPOS).map(([valor, etiqueta]) => (
-                <option key={valor} value={valor}>
-                  {etiqueta}
-                </option>
-              ))}
-            </Select>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={`${id}-archivo`} className="text-sm font-medium">
-                Archivo
-              </label>
-              <input
-                ref={entrada}
-                id={`${id}-archivo`}
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                aria-invalid={errorArchivo ? true : undefined}
-                aria-describedby={`${id}-ayuda`}
-                onChange={(e) => {
-                  setArchivo(e.target.files?.[0] ?? null);
-                  setErrorArchivo(undefined);
-                }}
-                className="text-sm"
-              />
-              <p id={`${id}-ayuda`} className={`text-sm ${errorArchivo ? 'text-peligro' : 'text-texto-suave'}`}>
-                {errorArchivo ?? 'PDF, JPG o PNG de hasta 10 MB.'}
-              </p>
-            </div>
-            <Button type="submit" variant="contorno" cargando={subir.isPending}>
-              Subir soporte
-            </Button>
-          </form>
-        )}
-        {subir.error && <Alert tono="error">{subir.error.message}</Alert>}
-      </div>
+      {lista.error && (
+        <div className="p-4">
+          <Alert tono="error">{lista.error.message}</Alert>
+        </div>
+      )}
+      {lista.data?.length === 0 && <p className="px-4 py-8 text-center text-sm text-texto-suave">Sin soportes adjuntos.</p>}
+      {lista.data && lista.data.length > 0 && (
+        <ul role="list" className="rv-appear divide-y divide-borde text-sm">
+          {lista.data.map((s) => (
+            <li key={s.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primario-tenue text-primario">
+                <FileText aria-hidden className="size-4" />
+              </span>
+              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                <p className="font-medium">{s.nombreOriginal}</p>
+                <p className="text-texto-suave">
+                  {TIPOS[s.tipo]} · {tamano(s.tamanoBytes)} · {fechaHora(s.subidoEn)}
+                </p>
+              </div>
+              <Button
+                variant="fantasma"
+                aria-label={`Descargar ${s.nombreOriginal}`}
+                onClick={() => descargar.mutate(s)}
+                cargando={descargar.isPending && descargar.variables?.id === s.id}
+              >
+                <Download aria-hidden className="size-4" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {descargar.error && (
+        <div className="px-4 pb-4 sm:px-5">
+          <Alert tono="error">{descargar.error.message}</Alert>
+        </div>
+      )}
+
+      {puedeSubir && (
+        <form onSubmit={enviar} noValidate className="flex flex-wrap items-end gap-4 border-t border-borde bg-fondo px-4 py-4 sm:px-5">
+          <Select label="Tipo de soporte" value={tipo} onChange={(e) => setTipo(e.target.value as TipoSoporte)}>
+            {Object.entries(TIPOS).map(([valor, etiqueta]) => (
+              <option key={valor} value={valor}>
+                {etiqueta}
+              </option>
+            ))}
+          </Select>
+          <div className="flex min-w-56 flex-1 flex-col gap-1.5">
+            <label htmlFor={`${id}-archivo`} className="text-sm font-medium">
+              Archivo
+            </label>
+            <input
+              ref={entrada}
+              id={`${id}-archivo`}
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+              aria-invalid={errorArchivo ? true : undefined}
+              aria-describedby={`${id}-ayuda`}
+              onChange={(e) => {
+                setArchivo(e.target.files?.[0] ?? null);
+                setErrorArchivo(undefined);
+              }}
+              className={`min-h-10 rounded-control border border-dashed bg-superficie px-3 py-2 text-sm file:mr-3 file:rounded-control file:border-0 file:bg-primario-tenue file:px-3 file:py-1 file:text-sm file:font-medium file:text-primario ${
+                errorArchivo ? 'border-peligro' : 'border-borde'
+              }`}
+            />
+            <p id={`${id}-ayuda`} className={`text-sm ${errorArchivo ? 'text-peligro' : 'text-texto-suave'}`}>
+              {errorArchivo ?? 'PDF, JPG o PNG de hasta 10 MB.'}
+            </p>
+          </div>
+          <Button type="submit" variant="contorno" cargando={subir.isPending}>
+            <Upload aria-hidden className="size-4" /> Subir soporte
+          </Button>
+        </form>
+      )}
+      {subir.error && (
+        <div className="px-4 pb-4 sm:px-5">
+          <Alert tono="error">{subir.error.message}</Alert>
+        </div>
+      )}
     </section>
   );
 }

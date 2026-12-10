@@ -60,32 +60,68 @@ export function CajaPage() {
         )}
       </section>
 
-      <Seccion titulo="Resumen del día" cargando={resumen.isPending} error={resumen.error}>
+      <Seccion
+        titulo="Resumen del día"
+        descripcion="Totales de sus recibos por medio de pago y cierre con el efectivo contado."
+        cargando={resumen.isPending}
+        error={resumen.error}
+      >
         {resumen.data && <ResumenDia resumen={resumen.data} />}
       </Seccion>
 
-      <Seccion titulo="Recibos de hoy" cargando={recibos.isPending} error={recibos.error}>
-        {recibos.data?.length === 0 && <p className="text-sm text-texto-suave">Todavía no hay recibos hoy.</p>}
-        <ul className="divide-y divide-borde">
-          {recibos.data?.map((r) => <FilaRecibo key={r.id} recibo={r} cerrada={cerrada} />)}
-        </ul>
+      <Seccion
+        titulo="Recibos de hoy"
+        descripcion="Abra un recibo para imprimirlo; anule solo con un motivo y antes del cierre."
+        cargando={recibos.isPending}
+        error={recibos.error}
+      >
+        {recibos.data?.length === 0 && <p className="px-4 py-8 text-center text-sm text-texto-suave">Todavía no hay recibos hoy.</p>}
+        {recibos.data && recibos.data.length > 0 && (
+          <ul role="list" className="rv-appear divide-y divide-borde">
+            {recibos.data.map((r) => (
+              <FilaRecibo key={r.id} recibo={r} cerrada={cerrada} />
+            ))}
+          </ul>
+        )}
       </Seccion>
     </div>
   );
 }
 
-function Seccion({ titulo, cargando, error, children }: { titulo: string; cargando: boolean; error: Error | null; children: ReactNode }) {
+function Seccion({
+  titulo,
+  descripcion,
+  cargando,
+  error,
+  children,
+}: {
+  titulo: string;
+  descripcion: string;
+  cargando: boolean;
+  error: Error | null;
+  children: ReactNode;
+}) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="rounded-control border border-borde bg-superficie">
-      <h2 id={id} className="border-b border-borde px-4 py-3 font-semibold">
-        {titulo}
-      </h2>
-      <div className="px-4 py-3">
-        {cargando && <LoaderCircle aria-label={`Cargando ${titulo.toLowerCase()}`} className="size-5 animate-spin text-primario" />}
-        {error && <Alert tono="error">{error.message}</Alert>}
-        {children}
-      </div>
+    <section aria-labelledby={id} className="rounded-2xl border border-borde bg-superficie shadow-sm">
+      <header className="border-b border-borde px-4 py-4 sm:px-5">
+        <h2 id={id} className="text-lg font-semibold tracking-tight">
+          {titulo}
+        </h2>
+        <p className="mt-1 text-sm text-texto-suave">{descripcion}</p>
+      </header>
+      {cargando && (
+        <div role="status" className="flex items-center justify-center gap-3 px-4 py-8 text-sm text-texto-suave">
+          <LoaderCircle aria-hidden className="size-5 shrink-0 text-primario motion-safe:animate-spin" />
+          Cargando {titulo.toLowerCase()}…
+        </div>
+      )}
+      {error && (
+        <div className="p-4">
+          <Alert tono="error">{error.message}</Alert>
+        </div>
+      )}
+      {children}
     </section>
   );
 }
@@ -218,35 +254,52 @@ function ResumenDia({ resumen: r }: { resumen: Resumen }) {
     cerrar.mutate({ efectivoContado: valor, ...(observaciones.trim() && { observaciones: observaciones.trim() }) });
   }
 
-  const filas: [string, string][] = [
-    ...(Object.keys(MEDIOS_PAGO) as MedioPago[]).map(
-      (m): [string, string] => [MEDIOS_PAGO[m], `${enPesos(r.porMedio[m].total)} (${r.porMedio[m].cantidad})`],
-    ),
-    ['Anulados', `${enPesos(r.anulados.total)} (${r.anulados.cantidad})`],
-    ['Total recaudado', enPesos(r.total)],
+  const recibos = (n: number) => (n === 1 ? '1 recibo' : `${n} recibos`);
+  const filas: { etiqueta: string; valor: number; detalle: string }[] = [
+    ...(Object.keys(MEDIOS_PAGO) as MedioPago[]).map((m) => ({
+      etiqueta: MEDIOS_PAGO[m],
+      valor: r.porMedio[m].total,
+      detalle: recibos(r.porMedio[m].cantidad),
+    })),
+    { etiqueta: 'Anulados', valor: r.anulados.total, detalle: recibos(r.anulados.cantidad) },
   ];
 
   return (
-    <div className="flex flex-col gap-4">
-      <dl className="grid gap-3 text-sm sm:grid-cols-3">
-        {filas.map(([etiqueta, valor]) => (
-          <div key={etiqueta}>
-            <dt className="text-texto-suave">{etiqueta}</dt>
-            <dd className="font-medium">{valor}</dd>
+    <div className="flex flex-col gap-5 px-4 py-5 sm:px-5">
+      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {filas.map(({ etiqueta, valor, detalle }) => (
+          <div key={etiqueta} className="rounded-xl border border-borde bg-fondo px-3 py-3">
+            <dt className="text-xs font-medium text-texto-suave">{etiqueta}</dt>
+            <dd className="mt-1 text-lg font-semibold tabular-nums">{enPesos(valor)}</dd>
+            <dd className="text-xs text-texto-suave">{detalle}</dd>
           </div>
         ))}
+        <div className="rounded-xl bg-primario-tenue px-3 py-3 text-primario">
+          <dt className="text-xs font-medium">Total recaudado</dt>
+          <dd className="mt-1 text-lg font-semibold tabular-nums">{enPesos(r.total)}</dd>
+        </div>
       </dl>
       {cierre ? (
-        <div className="rounded-control bg-primario-tenue px-3 py-2 text-sm">
-          <p className="font-medium">Caja cerrada</p>
-          <p>
-            Efectivo esperado {enPesos(cierre.totalEfectivo)} · contado {enPesos(cierre.efectivoContado)} · diferencia{' '}
-            <span className={cierre.diferencia === 0 ? '' : 'font-semibold text-peligro'}>{enPesos(cierre.diferencia)}</span>
-          </p>
-          {cierre.observaciones && <p className="text-texto-suave">{cierre.observaciones}</p>}
+        <div className="rounded-xl border-l-2 border-exito bg-fondo px-4 py-3 text-sm">
+          <p className="font-semibold text-exito">Caja cerrada</p>
+          <dl className="mt-2 grid gap-2 sm:grid-cols-3">
+            <div>
+              <dt className="text-xs text-texto-suave">Efectivo esperado</dt>
+              <dd className="font-semibold tabular-nums">{enPesos(cierre.totalEfectivo)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-texto-suave">Efectivo contado</dt>
+              <dd className="font-semibold tabular-nums">{enPesos(cierre.efectivoContado)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-texto-suave">Diferencia</dt>
+              <dd className={`font-semibold tabular-nums ${cierre.diferencia === 0 ? '' : 'text-peligro'}`}>{enPesos(cierre.diferencia)}</dd>
+            </div>
+          </dl>
+          {cierre.observaciones && <p className="mt-2 text-texto-suave">{cierre.observaciones}</p>}
         </div>
       ) : (
-        <form onSubmit={enviar} noValidate className="flex flex-wrap items-end gap-3">
+        <form onSubmit={enviar} noValidate className="flex flex-wrap items-end gap-3 border-t border-borde pt-5">
           <div className="w-48">
             <Field label="Efectivo contado" inputMode="numeric" value={contado} onChange={(e) => setContado(e.target.value)} error={errorContado} />
           </div>
@@ -287,27 +340,36 @@ function FilaRecibo({ recibo: r, cerrada }: { recibo: Recibo; cerrada: boolean }
   }
 
   return (
-    <li className="flex flex-col gap-2 py-3 text-sm">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <Link to={`/caja/recibos/${r.id}`} className="font-medium text-primario hover:underline">
+    <li className="space-y-3 px-4 py-4 text-sm sm:px-5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Link
+          to={`/caja/recibos/${r.id}`}
+          className="rounded-full bg-primario-tenue px-3 py-1 font-mono text-xs font-semibold text-primario hover:underline"
+        >
           {r.recibo}
         </Link>
-        <span>
-          {nombreCompleto(r.paciente)}
+        <div className="min-w-0 [overflow-wrap:anywhere]">
+          <p className="font-semibold">{nombreCompleto(r.paciente)}</p>
+          <p className="text-texto-suave">
+            {MEDIOS_PAGO[r.medioPago]} · {fechaHora(r.fecha)}
+          </p>
+        </div>
+        <span className="ml-auto flex items-center gap-3">
+          {r.estado === 'anulado' && (
+            <span className="rounded-full bg-peligro/10 px-2 py-0.5 text-xs font-medium text-peligro">Anulado</span>
+          )}
+          <span className={`text-base font-semibold tabular-nums ${r.estado === 'anulado' ? 'text-texto-suave line-through' : ''}`}>
+            {enPesos(r.valor)}
+          </span>
+          {r.estado === 'vigente' && !cerrada && !anulando && (
+            <Button variant="fantasma" onClick={() => setAnulando(true)}>
+              Anular
+            </Button>
+          )}
         </span>
-        <span className="text-texto-suave">
-          {MEDIOS_PAGO[r.medioPago]} · {fechaHora(r.fecha)}
-        </span>
-        <span className={`ml-auto font-semibold ${r.estado === 'anulado' ? 'text-texto-suave line-through' : ''}`}>{enPesos(r.valor)}</span>
-        {r.estado === 'anulado' && <span className="text-peligro">Anulado</span>}
-        {r.estado === 'vigente' && !cerrada && !anulando && (
-          <Button variant="fantasma" onClick={() => setAnulando(true)}>
-            Anular
-          </Button>
-        )}
       </div>
       {anulando && (
-        <form onSubmit={confirmar} noValidate className="flex max-w-xl flex-col gap-3">
+        <form onSubmit={confirmar} noValidate className="flex max-w-xl flex-col gap-3 rounded-xl border border-borde bg-fondo p-4">
           <Field label="Motivo de anulación" value={motivo} maxLength={300} onChange={(e) => setMotivo(e.target.value)} error={errorMotivo} autoFocus />
           <div className="flex gap-3">
             <Button type="submit" cargando={anular.isPending}>
