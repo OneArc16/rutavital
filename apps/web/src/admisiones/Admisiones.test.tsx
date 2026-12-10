@@ -143,6 +143,60 @@ describe('admissions (T9)', () => {
     expect(calls.some((c) => c.key === 'POST /admisiones/ad1/activar')).toBe(false);
   });
 
+  it('never activates as particular when the contracts could not be checked', async () => {
+    const calls = apiFalsa(
+      PERMISOS,
+      rutasActivacion([], { 'GET /admisiones/ad1/contratos': { status: 500, body: { message: 'Error interno.' } } }),
+    );
+    abrir('/admisiones/ad1');
+    const user = userEvent.setup();
+    const form = await screen.findByRole('form', { name: 'Activar admisión' });
+    await user.selectOptions(within(form).getByLabelText('Tipo de atención'), 'consulta_externa');
+    await user.selectOptions(await within(form).findByLabelText('Profesional'), 'pr1');
+    expect(await within(form).findByText('No se pudieron consultar los contratos.', {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(within(form).queryByText(/se atiende como particular/)).not.toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: /activar/i }));
+
+    expect(await within(form).findByText('Consulte de nuevo los contratos antes de activar.')).toBeInTheDocument();
+    expect(calls.some((c) => c.key === 'POST /admisiones/ad1/activar')).toBe(false);
+  });
+
+  it('forgets the chosen contract when the date changes', async () => {
+    const otro = { ...CONTRATO, id: 'c2', numero: 'CT-002' };
+    const calls = apiFalsa(PERMISOS, rutasActivacion([CONTRATO, otro]));
+    abrir('/admisiones/ad1');
+    const user = userEvent.setup();
+    const form = await screen.findByRole('form', { name: 'Activar admisión' });
+    await user.selectOptions(within(form).getByLabelText('Tipo de atención'), 'consulta_externa');
+    await user.selectOptions(await within(form).findByLabelText('Profesional'), 'pr1');
+    await within(form).findByRole('option', { name: /CT-002/ });
+    await user.selectOptions(within(form).getByLabelText('Contrato aplicable'), 'c2');
+
+    const [y, m, d] = hoyEnBogota().split('-').map(Number);
+    const manana = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+    await user.clear(within(form).getByLabelText('Fecha de atención'));
+    await user.type(within(form).getByLabelText('Fecha de atención'), manana);
+    await within(form).findByRole('option', { name: /CT-002/ });
+    await user.click(within(form).getByRole('button', { name: /activar/i }));
+
+    expect(await within(form).findByText('Elija el contrato.')).toBeInTheDocument();
+    expect(calls.some((c) => c.key === 'POST /admisiones/ad1/activar')).toBe(false);
+  });
+
+  it('requires a cancellation reason of at least 5 characters, and offers no-show only when activated', async () => {
+    const calls = apiFalsa(PERMISOS, rutasActivacion([CONTRATO]));
+    abrir('/admisiones/ad1');
+    const user = userEvent.setup();
+    await screen.findByRole('form', { name: 'Activar admisión' });
+    expect(screen.queryByRole('button', { name: 'No asistió' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Anular' }));
+    await user.type(screen.getByLabelText('Motivo de anulación'), 'abc');
+    await user.click(screen.getByRole('button', { name: 'Confirmar anulación' }));
+
+    expect(screen.getByText('Escriba el motivo (mínimo 5 caracteres).')).toBeInTheDocument();
+    expect(calls.some((c) => c.key === 'POST /admisiones/ad1/anular')).toBe(false);
+  });
+
   it('cancels an admission with a reason', async () => {
     const calls = apiFalsa(PERMISOS, {
       'GET /admisiones/ad1': { status: 200, body: ACTIVADA },

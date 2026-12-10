@@ -76,7 +76,9 @@ function ActivarAdmision({ admision: a }: { admision: Admision }) {
     if (!tipo) err.tipo = 'Obligatorio.';
     if (!profesionalId) err.profesional = 'Obligatorio.';
     if (!fechaOk) err.fecha = 'La fecha de atención no puede ser anterior a hoy.';
-    if (candidatos.length > 1 && !contratoId) err.contrato = 'Elija el contrato.';
+    // Never fall back to "particular" because the contracts are unknown (loading or failed).
+    if (fechaOk && (contratos.isFetching || contratos.isError)) err.contrato = 'Consulte de nuevo los contratos antes de activar.';
+    else if (candidatos.length > 1 && !candidatos.some((c) => c.id === contratoId)) err.contrato = 'Elija el contrato.';
     setErrores(err);
     if (Object.keys(err).length > 0) return;
     const contrato = candidatos.length === 1 ? candidatos[0].id : contratoId || undefined;
@@ -109,7 +111,18 @@ function ActivarAdmision({ admision: a }: { admision: Admision }) {
             </option>
           ))}
         </Select>
-        <Field label="Fecha de atención" type="date" min={hoyEnBogota()} value={fecha} onChange={(e) => setFecha(e.target.value)} error={errores.fecha} />
+        <Field
+          label="Fecha de atención"
+          type="date"
+          min={hoyEnBogota()}
+          value={fecha}
+          onChange={(e) => {
+            // The candidates depend on the date: a choice made for another date no longer applies.
+            setFecha(e.target.value);
+            setContratoId('');
+          }}
+          error={errores.fecha}
+        />
         <Field label="Número de autorización" autoComplete="off" value={autorizacion} onChange={(e) => setAutorizacion(e.target.value)} ayuda="Si la EPS la exige." />
       </div>
 
@@ -123,12 +136,14 @@ function ActivarAdmision({ admision: a }: { admision: Admision }) {
           <dd>
             {contratos.isFetching ? (
               'Consultando…'
+            ) : contratos.isError ? (
+              <span className="text-peligro">No se pudieron consultar los contratos.</span>
             ) : candidatos.length === 0 ? (
               'Sin contrato vigente: se atiende como particular.'
             ) : candidatos.length === 1 ? (
               `${candidatos[0].numero} · ${MODALIDAD_ETIQUETA[candidatos[0].modalidad]}`
             ) : (
-              <Select label="Contrato aplicable" value={contratoId} onChange={(e) => setContratoId(e.target.value)} error={errores.contrato}>
+              <Select label="Contrato aplicable" value={contratoId} onChange={(e) => setContratoId(e.target.value)}>
                 <option value="">Seleccione…</option>
                 {candidatos.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -137,6 +152,7 @@ function ActivarAdmision({ admision: a }: { admision: Admision }) {
                 ))}
               </Select>
             )}
+            {errores.contrato && <p className="mt-1 text-sm text-peligro">{errores.contrato}</p>}
           </dd>
         </div>
         <div>
