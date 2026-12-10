@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useRegistrarAdmision } from '../admisiones/admision';
 import { usePermisos } from '../app/modulos';
 import { Alert, Button, Field, Select } from '../components/ui';
+import { Acompanantes } from './Acompanantes';
 import {
   afiliacion,
   documentoQuery,
@@ -125,18 +126,7 @@ function FichaPaciente({ paciente: p, puedeEditar, puedeAdmitir }: { paciente: P
           </div>
         ))}
       </dl>
-      {p.acompanantes.length > 0 && (
-        <div className="border-t border-borde px-4 py-3 text-sm">
-          <h3 className="mb-1 font-medium">Acompañantes</h3>
-          <ul>
-            {p.acompanantes.map((a) => (
-              <li key={a.id ?? a.nombre}>
-                {a.nombre} ({a.parentesco}) · {a.telefono}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <Acompanantes paciente={p} puedeEditar={puedeEditar} />
     </section>
   );
 }
