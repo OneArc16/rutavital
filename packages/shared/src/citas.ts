@@ -8,6 +8,8 @@ export const MENSAJES_CITA = {
   sinCupo: 'El horario debe alcanzar al menos para un cupo.',
   vigencia: 'La vigencia termina antes de empezar.',
   bloqueoRango: 'El bloqueo debe terminar después de empezar.',
+  rangoInvertido: 'La fecha final es anterior a la inicial.',
+  rangoLargo: 'Consulte como máximo 31 días.',
 } as const;
 
 const HORA = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;

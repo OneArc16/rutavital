@@ -5,6 +5,7 @@ import { ProfesionalesService } from '../admisiones/profesionales.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { BloqueoAgenda, HorarioProfesional } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { generarCupos } from './cupos.js';
 
 export const MENSAJES_HORARIO = {
   superpuesto: 'El horario se cruza con otro horario del profesional.',
@@ -16,7 +17,7 @@ const dia = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 const aDia = (s: string) => new Date(`${s}T00:00:00Z`);
 
 export function vistaHorario(h: HorarioProfesional) {
-  return { ...h, vigenteDesde: dia(h.vigenteDesde), vigenteHasta: dia(h.vigenteHasta) };
+  return { ...h, vigenteDesde: h.vigenteDesde.toISOString().slice(0, 10), vigenteHasta: dia(h.vigenteHasta) };
 }
 
 /**
@@ -72,6 +73,26 @@ export class HorariosService {
     const h = await this.prisma.horarioProfesional.update({ where: { id }, data: { activo: false } });
     await this.registrar('editar', 'horario_profesional', id, actor, { antes: { activo: true }, despues: { activo: false } });
     return vistaHorario(h);
+  }
+
+  /** Citas S3: slots of the professional in the active sede between two days (Bogotá calendar). */
+  async cupos(profesionalId: string, desde: string, hasta: string, actor: Actor) {
+    const rangoDesde = new Date(`${desde}T05:00:00Z`);
+    const rangoHasta = new Date(Date.parse(`${hasta}T05:00:00Z`) + 24 * 60 * 60 * 1000);
+    const [horarios, bloqueos, citas] = await Promise.all([
+      this.prisma.horarioProfesional.findMany({ where: { profesionalId, sedeId: actor.sedeId, activo: true } }),
+      this.prisma.bloqueoAgenda.findMany({
+        where: { profesionalId, activo: true, desde: { lt: rangoHasta }, hasta: { gt: rangoDesde } },
+        select: { desde: true, hasta: true },
+      }),
+      this.prisma.withSede(actor.sedeId, (tx) =>
+        tx.cita.findMany({
+          where: { profesionalId, estado: { in: ['asignada', 'cumplida'] }, inicio: { gte: rangoDesde, lt: rangoHasta } },
+          select: { inicio: true },
+        }),
+      ),
+    ]);
+    return generarCupos({ horarios: horarios.map(vistaHorario), bloqueos, ocupados: citas.map((c) => c.inicio), desde, hasta, ahora: new Date() });
   }
 
   listarBloqueos(profesionalId: string) {

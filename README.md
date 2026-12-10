@@ -120,6 +120,7 @@ Validation lives in `packages/shared` (`@rutavital/shared`) and is the same in t
 Admissions assign appointments in slots built from each professional's schedule.
 
 - Schedules (permission `agenda.configurar`, administrators; reading also with `cita.gestionar`): `GET /profesionales/:id/horarios`, `POST /profesionales/:id/horarios` `{ diaSemana (1 = Monday … 7), horaInicio, horaFin (HH:MM, Bogotá), duracionMinutos (5–120), vigenteDesde, vigenteHasta? }` in the active sede, `PATCH /horarios/:id/desactivar`. A professional cannot have overlapping schedules on the same weekday and validity, in any sede (the database rejects it: 409).
+- Slots (permission `cita.gestionar`): `GET /profesionales/:id/cupos?desde=&hasta=` (at most 31 days) lists the professional's future slots in the active sede from the schedules in force, without blocked ones, each with `libre` false when an active appointment holds it. Slots are computed, never stored; Bogotá is always UTC−5.
 - Blocks: `GET /profesionales/:id/bloqueos`, `POST /profesionales/:id/bloqueos` `{ desde, hasta (ISO with offset), motivo }`, `PATCH /bloqueos/:id/desactivar`.
 
 ### Bulk patient import

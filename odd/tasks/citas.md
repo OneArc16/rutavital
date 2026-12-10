@@ -17,7 +17,7 @@ Objective: admissions staff assign appointments to patients in slots ("cupos") g
 | --- | --- | --- | --- | --- |
 | T1 | S2, S4 | inline | done | see L2 |
 | T2 | S2 | inline | done | see L3 |
-| T3 | S3 | inline | pending | |
+| T3 | S3 | inline | done | see L4 |
 | T4 | S4, S5 | inline | pending | |
 | T5 | S6 | inline | pending | |
 | T6 | S6 | inline | pending | |
@@ -36,3 +36,4 @@ Risk: item 4 (concurrency: double booking) and item 2 (new permissions) → inde
 - L1 (2026-12-09): user: "si, agrega el módulo de citas la idea es que los pacienytes se asignen las citas, se crea la agenda de los medicos y se ahi los cupos"; clarification: "la segunda, admisiones asigna las citas". The project plan has no appointment module (checked: no "cita", "franja" or "agendar"); this is new scope approved by the user. Defaults chosen and marked as assumptions in S2, S4.
 - L2 (2026-12-10): T1. Permissions `cita.gestionar` (administrador, admisionista) and `agenda.configurar` (administrador); migration `citas`: horario_profesional (no RLS; checks for weekday 1-7, "HH:MM", end > start, 5-120 min, validity; trigger `horario_superpuesto` serialized per professional across sedes), bloqueo_agenda (hasta > desde), cita (RLS per sede; partial unique indexes on (profesional_id, inicio) and (paciente_id, inicio) for asignada/cumplida; cancellation needs a reason; trigger freezes final states and identity). Dev DB seeded with the new permissions. RED 1 unit + 8 e2e then GREEN; unit 52/52, e2e 245/245. Follow-up for T4: the import revert deletes patients without admissions; a patient with appointments would hit the cita FK (RESTRICT) and fail with 500 — handle it.
 - L3 (2026-12-10): T2. Shared `horarioSchema`/`bloqueoSchema` (HH:MM, 5-120 min, end after start and at least one slot, validity order; block end after start) with Spanish messages. API `CitasModule`: schedules list/create/deactivate and blocks list/create/deactivate; create requires the professional to attend in the active sede; overlap → 409 "El horario se cruza con otro horario del profesional."; audited (horario_profesional, bloqueo_agenda). AdmisionesModule now exports ProfesionalesService and AdmisionesService. RED 7 then GREEN; unit 52/52, e2e 252/252. Note: Nest prefixes validation messages with the field path ("horaFin: …").
+- L4 (2026-12-10): T3. Pure `generarCupos` (schedules in force on the weekday, slot length, Bogotá UTC−5, drops remainders, blocks, future only, `libre` false for active appointments, sorted) — RED 7 unit then GREEN. `GET /profesionales/:id/cupos?desde=&hasta=` (cita.gestionar, ≤31 days, messages "La fecha final es anterior a la inicial." / "Consulte como máximo 31 días.") — RED 3 e2e then GREEN. Unit 59/59, e2e 255/255.
