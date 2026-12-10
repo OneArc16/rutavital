@@ -31,6 +31,7 @@ Assumption (not explicit in the plan): "anular" is allowed from registrada and a
 | T7 | S9, S4 | inline | done | T7a–T7f, see Log L10–L17 |
 | T8 | S9 | inline | done | 81dbb51, 347a7c2, 2cacde4, fix f438f93 (verifier: 2 blockers fixed, rechecked) |
 | T9 | S1, S2, S7 | inline | in progress | 4e68e42 (C1), bc2d105 + b383c3c (C2), a3a8673 + ec0a56e (C3), 92f4fa5 + 64d6fd7 (C4), c47daf3 (C5) |
+| T10 | S1, S2, S7 | inline | blocked (waiting for the user's redesign) | |
 
 - T1: `profesional` table and API (ReTHUS, profession: medicina, enfermeria, odontologia; specialty), scoped like user administration.
 - T2: `admision` table with RLS (first per-sede table), shared state machine and life-course calculation.
@@ -75,3 +76,4 @@ Assumption (not explicit in the plan): "anular" is allowed from registrada and a
 - L27b (2026-12-09): RDD candidate d1ab7ea..(C5) medium: user chose "Omitir esta vez"; exact decline run (declined_this_candidate).
 - L28 (2026-12-09): user: "dale, sigue con la bandeja". Web only (`GET /bandeja` existed): `/bandeja` lists today's activated/en_atencion patients for the signed-in professional in arrival order (turn, document, age from shared `edadEnAnios`, life-course chip, attention type, state), refetch every 60 s, read-only supports per row; 403 message shown when the user is not a registered professional. RED 4 then GREEN; web 52/52. Pending in T9: companion management after registration.
 - L29 (2026-12-09): user: "dale, sigue con los acompañantes". Web only (API had add/deactivate): "Acompañantes" section on the patient card (add validated with shared `acompananteSchema`, deactivate after confirming, a minor's only companion keeps no deactivate button, read-only without paciente.editar). The user is redesigning the UI in parallel ("tus diseños son muy basicos y aburridos") and deleted AgendaPage.tsx on purpose, which breaks the suite in the shared tree; verified in an isolated worktree at HEAD: RED 4 then GREEN, web 55/55, build and lint clean. Only own files committed.
+- L30 (2026-12-09): user: "si, cuando termine el rediseño adaptalas". T10: once the user's redesign lands, restyle my screens (pacientes, admisiones, caja, bandeja, soportes, acompañantes) to its visual language (InicioPage, AppShell, index.css), keeping behavior and tests; start only when the user says the redesign is done.
