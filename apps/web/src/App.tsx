@@ -7,6 +7,7 @@ import { AdmisionPage } from './admisiones/AdmisionPage';
 import { AgendaPage } from './agenda/AgendaPage';
 import { BandejaPage } from './bandeja/BandejaPage';
 import { CajaPage } from './caja/CajaPage';
+import { HorariosPage } from './citas/HorariosPage';
 import { ReciboPage } from './caja/ReciboPage';
 import { AppShell } from './app/AppShell';
 import { InicioPage } from './app/InicioPage';
@@ -127,6 +128,14 @@ function Pantalla() {
                 element={
                   <ConPermiso permiso="hc.escribir">
                     <BandejaPage />
+                  </ConPermiso>
+                }
+              />
+              <Route
+                path="horarios"
+                element={
+                  <ConPermiso permiso="agenda.configurar">
+                    <HorariosPage />
                   </ConPermiso>
                 }
               />
