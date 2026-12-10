@@ -45,4 +45,9 @@ describe('role permissions (S2)', () => {
   it('rejects an unknown role', () => {
     expect(() => permissionsOf('superusuario')).toThrow('Unknown role: superusuario');
   });
+  it('admissions assign appointments; only administrators configure professional schedules (citas S2, S4)', () => {
+    expect(permissionsOf('admisionista')).toContain('cita.gestionar');
+    expect(permissionsOf('administrador')).toEqual(expect.arrayContaining(['cita.gestionar', 'agenda.configurar']));
+    for (const rol of ['admisionista', 'medico', 'enfermeria', 'auditor_medico']) expect(permissionsOf(rol)).not.toContain('agenda.configurar');
+  });
 });
