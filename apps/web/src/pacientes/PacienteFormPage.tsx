@@ -21,6 +21,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import type { z } from 'zod';
 import { Alert, Button, Field, Select } from '../components/ui';
 import { api } from '../lib/api';
+import { ComboEps } from './ComboEps';
 import { ComboMunicipio } from './ComboMunicipio';
 import './PacienteFormPage.css';
 import {
@@ -288,14 +289,14 @@ function FormularioPaciente({ paciente, tipoDoc, numDoc }: { paciente?: Paciente
             {opciones(REGIMEN, REGIMEN_ETIQUETA)}
           </Select>
           {v.regimen !== 'no_asegurado' && (
-            <Select label="EPS" {...texto('epsCodigo')}>
-              <option value="">Seleccione…</option>
-              {opcionesEps.map((x) => (
-                <option key={x.codigo} value={x.codigo}>
-                  {x.nombre} · {x.codigo}
-                </option>
-              ))}
-            </Select>
+            <ComboEps
+              key={v.regimen}
+              opciones={opcionesEps}
+              inicial={actualEps}
+              onChange={(codigo) => set('epsCodigo', codigo)}
+              required={texto('epsCodigo').required}
+              error={errs.epsCodigo}
+            />
           )}
           {v.regimen === 'contributivo' && (
             <>

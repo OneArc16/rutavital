@@ -134,7 +134,8 @@ describe('patients (T9)', () => {
     await user.selectOptions(screen.getByLabelText('Sexo biológico'), 'H');
     await user.selectOptions(screen.getByLabelText('Régimen'), 'subsidiado');
     expect(screen.getByLabelText('EPS')).toBeRequired();
-    await user.selectOptions(await screen.findByLabelText('EPS'), 'EPS001');
+    await user.type(screen.getByLabelText('EPS'), 'demo');
+    await user.click(await screen.findByRole('option', { name: /EPS Demo/ }));
     await user.selectOptions(screen.getByLabelText('Pertenencia étnica'), 'ninguna');
     await user.selectOptions(screen.getByLabelText('Discapacidad'), 'ninguna');
     await user.type(screen.getByLabelText('Municipio'), 'Mede');
