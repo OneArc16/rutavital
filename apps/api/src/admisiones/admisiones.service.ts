@@ -32,6 +32,7 @@ const INCLUDE = {
     select: { id: true, tipoDoc: true, numDoc: true, primerApellido: true, segundoApellido: true, primerNombre: true, segundoNombre: true, fechaNacimiento: true },
   },
   profesional: { select: { id: true, profesion: true, usuario: { select: { nombres: true, apellidos: true } } } },
+  cita: { select: { id: true, profesionalId: true, inicio: true, tipoAtencion: true } },
 } satisfies Prisma.AdmisionInclude;
 
 type AdmisionCompleta = Prisma.AdmisionGetPayload<{ include: typeof INCLUDE }>;
@@ -45,9 +46,11 @@ function apellidoNombre(p: { apellidos: string; nombres: string }) {
 }
 
 export function vistaAdmision(a: AdmisionCompleta) {
-  const { paciente, profesional, fechaAtencion, cobroValor, ...resto } = a;
+  const { paciente, profesional, fechaAtencion, cobroValor, cita, ...resto } = a;
   return {
     ...resto,
+    // Citas S5: the appointment this admission came from, to start the activation with its data.
+    cita: cita ? { id: cita.id, profesionalId: cita.profesionalId, fecha: hoyEnBogota(cita.inicio), tipoAtencion: cita.tipoAtencion } : null,
     cobroValor: cobroValor === null ? null : Number(cobroValor),
     fechaAtencion: fecha(fechaAtencion),
     paciente: { ...paciente, fechaNacimiento: fecha(paciente.fechaNacimiento) },
@@ -126,14 +129,21 @@ export class AdmisionesService {
   async registrar(pacienteId: string, actor: Actor) {
     const paciente = await this.prisma.paciente.findUnique({ where: { id: pacienteId }, select: { id: true } });
     if (!paciente) throw new NotFoundException(MENSAJES_ADMISION.pacienteNoEncontrado);
-    const creada = await this.prisma.withSede(actor.sedeId, (tx) =>
-      tx.admision.create({
-        data: { pacienteId, sedeId: actor.sedeId, registradaPorId: actor.usuarioId },
-        include: INCLUDE,
-      }),
-    );
-    await this.registrarAuditoria('crear', creada.id, actor, { despues: { estado: 'registrada', pacienteId } });
+    const creada = await this.prisma.withSede(actor.sedeId, (tx) => this.crearRegistrada(tx, pacienteId, actor));
+    await this.auditarRegistro(creada.id, pacienteId, actor);
     return vistaAdmision(creada);
+  }
+
+  /**
+   * The patient's arrival as a registered admission, inside the caller's sede transaction
+   * (citas S5 links it to the appointment in the same transaction). Audit with `auditarRegistro`.
+   */
+  crearRegistrada(tx: Prisma.TransactionClient, pacienteId: string, actor: Actor) {
+    return tx.admision.create({ data: { pacienteId, sedeId: actor.sedeId, registradaPorId: actor.usuarioId }, include: INCLUDE });
+  }
+
+  auditarRegistro(admisionId: string, pacienteId: string, actor: Actor) {
+    return this.registrarAuditoria('crear', admisionId, actor, { despues: { estado: 'registrada', pacienteId } });
   }
 
   obtener(id: string, actor: Actor) {
