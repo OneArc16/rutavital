@@ -15,8 +15,8 @@ const PACIENTE = {
   id: 'p1',
   tipoDoc: 'CC',
   numDoc: '1020304050',
-  nombres: 'Laura',
-  apellidos: 'Gómez',
+  primerApellido: 'Gómez',
+  primerNombre: 'Laura',
   fechaNacimiento: '1990-03-15',
   edad: 36,
   esMenor: false,
@@ -127,8 +127,9 @@ describe('patients (T9)', () => {
     await screen.findByRole('heading', { name: 'Registrar paciente' });
     expect(screen.getByLabelText('Nombre del acompañante')).not.toBeRequired();
 
-    await user.type(screen.getByLabelText('Nombres'), 'Mateo');
-    await user.type(screen.getByLabelText('Apellidos'), 'Ríos');
+    await user.type(screen.getByLabelText('Primer apellido'), 'Ríos');
+    await user.type(screen.getByLabelText('Segundo apellido'), 'Cano');
+    await user.type(screen.getByLabelText('Primer nombre'), 'Mateo');
     await user.type(screen.getByLabelText('Fecha de nacimiento'), '2018-04-10');
     expect(screen.getByLabelText('Nombre del acompañante')).toBeRequired();
     await user.selectOptions(screen.getByLabelText('Sexo biológico'), 'H');
@@ -153,11 +154,14 @@ describe('patients (T9)', () => {
     await user.type(screen.getByLabelText('Teléfono del acompañante'), '3007654321');
     await user.click(screen.getByRole('button', { name: /guardar paciente/i }));
 
-    expect(await screen.findByRole('region', { name: 'Mateo Ríos' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Mateo Ríos Cano' })).toBeInTheDocument();
     const enviado = calls.find((c) => c.key === 'POST /pacientes')!.body as Record<string, unknown>;
     expect(enviado).toMatchObject({
       tipoDoc: 'TI',
       numDoc: '555',
+      primerApellido: 'Ríos',
+      segundoApellido: 'Cano',
+      primerNombre: 'Mateo',
       municipioDivipola: '05001',
       autorizaTratamientoDatos: true,
       acompanantes: [{ nombre: 'Rosa Ríos', parentesco: 'madre', telefono: '3007654321' }],
@@ -197,7 +201,7 @@ describe('patients (T9)', () => {
     await user.click(await screen.findByRole('link', { name: /editar datos/i }));
 
     await screen.findByRole('heading', { name: 'Editar paciente' });
-    expect(screen.getByLabelText('Nombres')).toHaveValue('Laura');
+    expect(screen.getByLabelText('Primer nombre')).toHaveValue('Laura');
     await user.clear(screen.getByLabelText('Teléfono'));
     await user.type(screen.getByLabelText('Teléfono'), '3110000000');
     await user.click(screen.getByRole('button', { name: /guardar cambios/i }));
@@ -213,8 +217,8 @@ describe('patients (T9)', () => {
     render(<App />);
     const user = userEvent.setup();
     await screen.findByRole('heading', { name: 'Registrar paciente' });
-    await user.type(screen.getByLabelText('Nombres'), 'Ana');
-    await user.type(screen.getByLabelText('Apellidos'), 'Paz');
+    await user.type(screen.getByLabelText('Primer apellido'), 'Paz');
+    await user.type(screen.getByLabelText('Primer nombre'), 'Ana');
     await user.type(screen.getByLabelText('Fecha de nacimiento'), '1990-01-01');
     await user.selectOptions(screen.getByLabelText('Sexo biológico'), 'M');
     await user.selectOptions(screen.getByLabelText('Régimen'), 'no_asegurado');

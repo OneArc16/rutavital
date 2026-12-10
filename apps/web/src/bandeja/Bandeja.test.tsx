@@ -17,7 +17,7 @@ const admision = (id: string, nombres: string, extra: object = {}) => ({
   cursoVida: 'primera_infancia',
   fechaAtencion: hoyEnBogota(),
   profesional: { id: 'pr1', profesion: 'medicina', nombre: 'Juan Álvarez' },
-  paciente: { id: `p-${id}`, tipoDoc: 'RC', numDoc: `1${id}`, nombres, apellidos: 'Pérez', fechaNacimiento: `${anio - 3}-01-01` },
+  paciente: { id: `p-${id}`, tipoDoc: 'RC', numDoc: `1${id}`, primerApellido: 'Pérez', primerNombre: nombres, fechaNacimiento: `${anio - 3}-01-01` },
   ...extra,
 });
 
@@ -26,7 +26,7 @@ const TOMAS = admision('a2', 'Tomás', {
   estado: 'en_atencion',
   tipoAtencion: 'consulta_externa',
   cursoVida: 'vejez',
-  paciente: { id: 'p-a2', tipoDoc: 'CC', numDoc: '12', nombres: 'Tomás', apellidos: 'Vélez', fechaNacimiento: `${anio - 70}-01-01` },
+  paciente: { id: 'p-a2', tipoDoc: 'CC', numDoc: '12', primerApellido: 'Vélez', primerNombre: 'Tomás', fechaNacimiento: `${anio - 70}-01-01` },
 });
 
 function abrir() {

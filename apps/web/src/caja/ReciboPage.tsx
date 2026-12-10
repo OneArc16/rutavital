@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { nombreCompleto } from '@rutavital/shared';
 import { LoaderCircle, Printer } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { Alert, Button } from '../components/ui';
@@ -26,7 +27,7 @@ export function ReciboPage() {
 
   const datos: [string, string][] = [
     ['Fecha', fechaHora(r.fecha)],
-    ['Paciente', `${r.paciente.tipoDoc} ${r.paciente.numDoc} · ${r.paciente.nombres} ${r.paciente.apellidos}`],
+    ['Paciente', `${r.paciente.tipoDoc} ${r.paciente.numDoc} · ${nombreCompleto(r.paciente)}`],
     ['Concepto', CONCEPTO[r.concepto] ?? r.concepto],
     ['Medio de pago', MEDIOS_PAGO[r.medioPago]],
     ['Valor', enPesos(r.valor)],

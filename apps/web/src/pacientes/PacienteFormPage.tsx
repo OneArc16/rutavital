@@ -44,8 +44,10 @@ import {
 const CAMPOS = [
   'tipoDoc',
   'numDoc',
-  'nombres',
-  'apellidos',
+  'primerApellido',
+  'segundoApellido',
+  'primerNombre',
+  'segundoNombre',
   'fechaNacimiento',
   'sexoBiologico',
   'identidadGenero',
@@ -65,15 +67,17 @@ type Campo = (typeof CAMPOS)[number];
 type Valores = Record<Campo | 'acNombre' | 'acParentesco' | 'acTelefono' | 'acDocumento', string> & { autoriza: boolean };
 type Errores = Partial<Record<keyof Valores | 'acompanantes', string>>;
 
-const OPCIONALES = new Set<Campo>(['identidadGenero', 'tipoAfiliado', 'rangoIngreso', 'epsCodigo', 'telefono', 'email', 'direccion']);
+const OPCIONALES = new Set<Campo>(['segundoApellido', 'segundoNombre', 'identidadGenero', 'tipoAfiliado', 'rangoIngreso', 'epsCodigo', 'telefono', 'email', 'direccion']);
 const OBLIGATORIOS = new Set<keyof Valores>(CAMPOS.filter((campo) => !OPCIONALES.has(campo)));
 
 function valoresDe(p: Paciente | undefined, tipoDoc: string, numDoc: string): Valores {
   return {
     tipoDoc: p?.tipoDoc ?? (tipoDoc || 'CC'),
     numDoc: p?.numDoc ?? numDoc,
-    nombres: p?.nombres ?? '',
-    apellidos: p?.apellidos ?? '',
+    primerApellido: p?.primerApellido ?? '',
+    segundoApellido: p?.segundoApellido ?? '',
+    primerNombre: p?.primerNombre ?? '',
+    segundoNombre: p?.segundoNombre ?? '',
     fechaNacimiento: p?.fechaNacimiento.slice(0, 10) ?? '',
     sexoBiologico: p?.sexoBiologico ?? '',
     identidadGenero: p?.identidadGenero ?? '',
@@ -262,8 +266,11 @@ function FormularioPaciente({ paciente, tipoDoc, numDoc }: { paciente?: Paciente
             ))}
           </Select>
           <Field label="Número de documento" autoComplete="off" {...texto('numDoc')} />
-          <Field label="Nombres" autoComplete="off" {...texto('nombres')} />
-          <Field label="Apellidos" autoComplete="off" {...texto('apellidos')} />
+          {/* Res. 866 de 2021: primer apellido, segundo apellido, primer nombre, segundo nombre. */}
+          <Field label="Primer apellido" autoComplete="off" maxLength={60} {...texto('primerApellido')} />
+          <Field label="Segundo apellido" autoComplete="off" maxLength={60} {...texto('segundoApellido')} />
+          <Field label="Primer nombre" autoComplete="off" maxLength={60} {...texto('primerNombre')} />
+          <Field label="Segundo nombre" autoComplete="off" maxLength={60} {...texto('segundoNombre')} />
           <Field label="Fecha de nacimiento" type="date" max={hoyEnBogota()} {...texto('fechaNacimiento')} />
           <Select label="Sexo biológico" {...texto('sexoBiologico')}>
             {opciones(SEXO_BIOLOGICO, SEXO_ETIQUETA)}

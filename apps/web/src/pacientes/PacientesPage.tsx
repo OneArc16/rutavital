@@ -1,4 +1,5 @@
 import { LoaderCircle, Search, UserPlus, Users } from 'lucide-react';
+import { nombreCompleto } from '@rutavital/shared';
 import { useId, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useRegistrarAdmision } from '../admisiones/admision';
@@ -93,7 +94,7 @@ export function PacientesPage() {
 function FichaPaciente({ paciente: p, puedeEditar, puedeAdmitir }: { paciente: Paciente; puedeEditar: boolean; puedeAdmitir: boolean }) {
   const id = useId();
   const registrar = useRegistrarAdmision();
-  const iniciales = `${p.nombres.trim().charAt(0)}${p.apellidos.trim().charAt(0)}`.toUpperCase();
+  const iniciales = `${p.primerNombre.trim().charAt(0)}${p.primerApellido.trim().charAt(0)}`.toUpperCase();
   const secciones: { titulo: string; datos: [string, string][] }[] = [
     {
       titulo: 'Datos personales',
@@ -128,7 +129,7 @@ function FichaPaciente({ paciente: p, puedeEditar, puedeAdmitir }: { paciente: P
             {iniciales}
           </span>
           <div className="min-w-0 [overflow-wrap:anywhere]">
-            <h2 id={id} className="text-xl font-semibold tracking-tight sm:text-2xl">{p.nombres} {p.apellidos}</h2>
+            <h2 id={id} className="text-xl font-semibold tracking-tight sm:text-2xl">{nombreCompleto(p)}</h2>
             <p className="mt-1 inline-block rounded-full bg-primario-tenue px-2.5 py-1 text-sm font-medium text-primario">
               {p.tipoDoc} {p.numDoc}
             </p>

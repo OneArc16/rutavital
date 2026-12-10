@@ -24,7 +24,7 @@ const ADMISION = {
   cobroPendiente: false,
   cobroMotivo: null,
   motivoAnulacion: null,
-  paciente: { id: 'p1', tipoDoc: 'CC', numDoc: '1020304050', nombres: 'Laura', apellidos: 'Gómez', fechaNacimiento: '1990-03-15' },
+  paciente: { id: 'p1', tipoDoc: 'CC', numDoc: '1020304050', primerApellido: 'Gómez', primerNombre: 'Laura', fechaNacimiento: '1990-03-15' },
 };
 const ORDEN = {
   id: 's1',

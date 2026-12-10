@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { hoyEnBogota, type CursoVida, type EstadoAdmision, type TipoAtencion } from '@rutavital/shared';
+import { type CursoVida, type EstadoAdmision, hoyEnBogota, nombreCompleto, type TipoAtencion } from '@rutavital/shared';
 import { CalendarDays, LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -14,7 +14,7 @@ interface AdmisionAgenda {
   estado: EstadoAdmision;
   tipoAtencion: TipoAtencion | null;
   cursoVida: CursoVida | null;
-  paciente: { id: string; tipoDoc: string; numDoc: string; nombres: string; apellidos: string };
+  paciente: { id: string; tipoDoc: string; numDoc: string; primerApellido: string; segundoApellido?: string | null; primerNombre: string; segundoNombre?: string | null };
 }
 
 interface Agenda {
@@ -104,10 +104,10 @@ export function AgendaPage() {
                       <span className="min-w-0 font-semibold">
                         {puedeAbrir ? (
                           <Link to={`/admisiones/${a.id}`} className="rounded-sm text-primario hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primario">
-                            {a.paciente.nombres} {a.paciente.apellidos}
+                            {nombreCompleto(a.paciente)}
                           </Link>
                         ) : (
-                          `${a.paciente.nombres} ${a.paciente.apellidos}`
+                          nombreCompleto(a.paciente)
                         )}
                       </span>
                       <span className="text-xs text-texto-suave">

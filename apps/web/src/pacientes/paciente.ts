@@ -8,8 +8,11 @@ export interface Paciente {
   id: string;
   tipoDoc: string;
   numDoc: string;
-  nombres: string;
-  apellidos: string;
+  // Res. 866 de 2021: names in the annex's order.
+  primerApellido: string;
+  segundoApellido?: string | null;
+  primerNombre: string;
+  segundoNombre?: string | null;
   fechaNacimiento: string;
   edad: number;
   esMenor: boolean;

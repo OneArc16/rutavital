@@ -21,7 +21,7 @@ export interface Admision {
   cobroPendiente: boolean;
   cobroMotivo: string | null;
   motivoAnulacion: string | null;
-  paciente: { id: string; tipoDoc: string; numDoc: string; nombres: string; apellidos: string; fechaNacimiento: string };
+  paciente: { id: string; tipoDoc: string; numDoc: string; primerApellido: string; segundoApellido?: string | null; primerNombre: string; segundoNombre?: string | null; fechaNacimiento: string };
 }
 
 export interface Profesional {

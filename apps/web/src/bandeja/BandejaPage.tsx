@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { edadEnAnios, hoyEnBogota } from '@rutavital/shared';
+import { edadEnAnios, hoyEnBogota, nombreCompleto } from '@rutavital/shared';
 import { ChevronDown, LoaderCircle, Stethoscope } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { Admision } from '../admisiones/admision';
@@ -76,7 +76,7 @@ export function BandejaPage() {
 function FilaBandeja({ admision: a, turno }: { admision: Admision; turno: number }) {
   const [verSoportes, setVerSoportes] = useState(false);
   const idSoportes = useId();
-  const nombre = `${a.paciente.nombres} ${a.paciente.apellidos}`;
+  const nombre = nombreCompleto(a.paciente);
   return (
     <li>
       <div className="flex flex-col gap-3 px-4 py-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between">

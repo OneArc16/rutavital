@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { cursoDeVida, esFechaValida, hoyEnBogota, TIPOS_ATENCION } from '@rutavital/shared';
+import { cursoDeVida, esFechaValida, hoyEnBogota, nombreCompleto, TIPOS_ATENCION } from '@rutavital/shared';
 import { ClipboardList, LoaderCircle } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useParams } from 'react-router';
@@ -39,7 +39,7 @@ export function AdmisionPage() {
           <div className="min-w-0 [overflow-wrap:anywhere]">
             <p className="mb-1 text-sm font-medium text-primario">Admisiones</p>
             <h1 id="admision-titulo" className="text-2xl font-semibold tracking-tight sm:text-3xl">
-              Admisión de {a.paciente.nombres} {a.paciente.apellidos}
+              Admisión de {nombreCompleto(a.paciente)}
             </h1>
             <p className="mt-1 text-sm text-texto-suave">{a.paciente.tipoDoc} {a.paciente.numDoc}</p>
           </div>

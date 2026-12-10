@@ -6,7 +6,7 @@ import { session } from '../lib/api';
 import { apiFalsa, type Ruta } from '../test/api-falsa';
 
 const PERMISOS = ['caja.recaudar', 'admision.gestionar'];
-const LAURA = { tipoDoc: 'CC', numDoc: '1020304050', nombres: 'Laura', apellidos: 'Gómez' };
+const LAURA = { tipoDoc: 'CC', numDoc: '1020304050', primerApellido: 'Gómez' , primerNombre: 'Laura'};
 
 const POR_COBRAR = {
   admisionId: 'ad1',
@@ -24,7 +24,7 @@ const PENDIENTE = {
   cobroValor: null,
   cobroPendiente: true,
   cobroMotivo: 'Falta el rango de ingreso del paciente.',
-  paciente: { tipoDoc: 'CC', numDoc: '99', nombres: 'Pedro', apellidos: 'Ruiz' },
+  paciente: { tipoDoc: 'CC', numDoc: '99', primerApellido: 'Ruiz' , primerNombre: 'Pedro'},
 };
 const vacio = { cantidad: 0, total: 0 };
 const RESUMEN = {

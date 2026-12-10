@@ -6,8 +6,10 @@ export type MedioPago = keyof typeof MEDIOS_PAGO;
 export interface PacienteCorto {
   tipoDoc: string;
   numDoc: string;
-  nombres: string;
-  apellidos: string;
+  primerApellido: string;
+  segundoApellido?: string | null;
+  primerNombre: string;
+  segundoNombre?: string | null;
 }
 
 export interface PorCobrar {

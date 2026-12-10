@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { nombreCompleto } from '@rutavital/shared';
 import { LoaderCircle, Wallet } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -129,7 +130,7 @@ function FilaPorCobrar({ item: p, cerrada }: { item: PorCobrar; cerrada: boolean
     <li className="space-y-4 px-4 py-5 sm:px-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 [overflow-wrap:anywhere]">
-          <h3 className="font-semibold">{p.paciente.nombres} {p.paciente.apellidos}</h3>
+          <h3 className="font-semibold">{nombreCompleto(p.paciente)}</h3>
           <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-texto-suave">
             <span>{p.paciente.tipoDoc} {p.paciente.numDoc}</span>
             {p.tipoAtencion && <span>{TIPO_ATENCION_ETIQUETA[p.tipoAtencion]}</span>}
@@ -292,7 +293,7 @@ function FilaRecibo({ recibo: r, cerrada }: { recibo: Recibo; cerrada: boolean }
           {r.recibo}
         </Link>
         <span>
-          {r.paciente.nombres} {r.paciente.apellidos}
+          {nombreCompleto(r.paciente)}
         </span>
         <span className="text-texto-suave">
           {MEDIOS_PAGO[r.medioPago]} · {fechaHora(r.fecha)}
