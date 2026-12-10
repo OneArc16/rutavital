@@ -102,6 +102,8 @@ export const session = {
 interface RequestOptions {
   /** Send the access token and refresh on 401 (default true). */
   auth?: boolean;
+  /** Read the response as a file instead of JSON. */
+  blob?: boolean;
 }
 
 async function request<T>(method: string, path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
@@ -109,14 +111,16 @@ async function request<T>(method: string, path: string, body?: unknown, options:
 
   const send = () => {
     const headers = new Headers();
-    if (body !== undefined) headers.set('Content-Type', 'application/json');
+    // A FormData body sets its own multipart boundary; everything else is JSON.
+    const multipart = body instanceof FormData;
+    if (body !== undefined && !multipart) headers.set('Content-Type', 'application/json');
     if (auth && accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
     if (auth && sedeId) headers.set('x-sede-id', sedeId);
     return fetch(`${BASE}${path}`, {
       method,
       headers,
       credentials: 'same-origin',
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : multipart ? (body as FormData) : JSON.stringify(body),
     });
   };
 
@@ -137,6 +141,7 @@ async function request<T>(method: string, path: string, body?: unknown, options:
   }
   if (auth) activityListener?.();
   if (response.status === 204) return undefined as T;
+  if (options.blob) return (await response.blob()) as T;
   const text = await response.text();
   return (text ? JSON.parse(text) : undefined) as T;
 }
@@ -146,4 +151,6 @@ export const api = {
   post: <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('POST', path, body, options),
   patch: <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('PATCH', path, body, options),
   put: <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('PUT', path, body, options),
+  /** Downloads an authenticated file (the token never goes in a URL). */
+  blob: (path: string) => request<Blob>('GET', path, undefined, { blob: true }),
 };

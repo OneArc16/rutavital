@@ -70,6 +70,7 @@ const CONTRATO = { id: 'c1', numero: 'CT-001', modalidad: 'evento', epsCodigo: '
 function rutasActivacion(contratos: unknown[], extra: Record<string, Ruta> = {}) {
   return {
     'GET /admisiones/ad1': { status: 200, body: REGISTRADA },
+    'GET /admisiones/ad1/soportes': { status: 200, body: [] },
     'GET /profesionales': { status: 200, body: PROFESIONALES },
     'GET /admisiones/ad1/contratos': { status: 200, body: contratos },
     'GET /pacientes/p1/capita': { status: 200, body: { enCapita: false, motivo: 'La EPS no tiene contrato de cápita vigente en esta sede.' } },
@@ -200,6 +201,7 @@ describe('admissions (T9)', () => {
   it('cancels an admission with a reason', async () => {
     const calls = apiFalsa(PERMISOS, {
       'GET /admisiones/ad1': { status: 200, body: ACTIVADA },
+      'GET /admisiones/ad1/soportes': { status: 200, body: [] },
       'POST /admisiones/ad1/anular': (body) => ({
         status: 200,
         body: { ...ACTIVADA, estado: 'anulada', motivoAnulacion: (body as { motivo: string }).motivo },
@@ -219,6 +221,7 @@ describe('admissions (T9)', () => {
   it('marks a no-show on an activated admission', async () => {
     const calls = apiFalsa(PERMISOS, {
       'GET /admisiones/ad1': { status: 200, body: ACTIVADA },
+      'GET /admisiones/ad1/soportes': { status: 200, body: [] },
       'POST /admisiones/ad1/no-asistio': { status: 200, body: { ...ACTIVADA, estado: 'no_asistio' } },
     });
     abrir('/admisiones/ad1');

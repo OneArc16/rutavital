@@ -19,7 +19,15 @@ export function apiFalsa(permisos: string[], routes: Record<string, Ruta>): Llam
     vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
       const url = String(input).replace(/^\/api/, '');
       const key = `${init.method ?? 'GET'} ${url.split('?')[0]}`;
-      const body = init.body ? JSON.parse(String(init.body)) : undefined;
+      // Multipart bodies are recorded as plain objects; a file becomes its name, type and size.
+      const body =
+        init.body instanceof FormData
+          ? Object.fromEntries(
+              [...init.body.entries()].map(([k, v]) => [k, v instanceof File ? { name: v.name, type: v.type, size: v.size } : v]),
+            )
+          : init.body
+            ? JSON.parse(String(init.body))
+            : undefined;
       calls.push({ key, url, body });
       const todas: Record<string, Ruta> = {
         'POST /auth/refresh': { status: 200, body: { accessToken: 't', expiresIn: 900, debeCambiarContrasena: false, configurar2fa: false } },

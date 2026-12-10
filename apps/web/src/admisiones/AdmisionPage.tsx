@@ -8,6 +8,7 @@ import { TIPO_ATENCION_ETIQUETA } from '../components/etiquetas';
 import { Alert, Button, Field, Select } from '../components/ui';
 import { api } from '../lib/api';
 import { enPesos } from '../lib/formato';
+import { Soportes } from './Soportes';
 import {
   MODALIDAD_ETIQUETA,
   useAccionAdmision,
@@ -43,6 +44,7 @@ export function AdmisionPage() {
 
       {a.estado === 'registrada' ? <ActivarAdmision admision={a} /> : <ResumenAdmision admision={a} />}
       {(a.estado === 'registrada' || a.estado === 'activada') && <Acciones admision={a} />}
+      <Soportes admisionId={a.id} puedeSubir={a.estado === 'registrada' || a.estado === 'activada'} />
     </section>
   );
 }
