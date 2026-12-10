@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardList, Clock3, House, Stethoscope, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { CalendarClock, CalendarDays, ClipboardList, Clock3, House, Stethoscope, Users, Wallet, type LucideIcon } from 'lucide-react';
 import { useAuth } from '../auth/auth';
 
 export interface Modulo {
@@ -14,6 +14,7 @@ export const MODULOS: Modulo[] = [
   { ruta: '/', etiqueta: 'Inicio', icono: House },
   { ruta: '/agenda', etiqueta: 'Agenda', icono: CalendarDays, permiso: 'agenda.leer' },
   { ruta: '/pacientes', etiqueta: 'Pacientes', icono: Users, permiso: 'paciente.leer' },
+  { ruta: '/citas', etiqueta: 'Citas', icono: CalendarClock, permiso: 'cita.gestionar' },
   { ruta: '/admisiones', etiqueta: 'Admisiones', icono: ClipboardList, permiso: 'admision.gestionar' },
   { ruta: '/caja', etiqueta: 'Caja', icono: Wallet, permiso: 'caja.recaudar' },
   { ruta: '/bandeja', etiqueta: 'Mi bandeja', icono: Stethoscope, permiso: 'hc.escribir' },

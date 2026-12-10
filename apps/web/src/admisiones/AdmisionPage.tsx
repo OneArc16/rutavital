@@ -54,9 +54,10 @@ export function AdmisionPage() {
 }
 
 function ActivarAdmision({ admision: a }: { admision: Admision }) {
-  const [tipo, setTipo] = useState('');
-  const [profesionalId, setProfesionalId] = useState('');
-  const [fecha, setFecha] = useState(hoyEnBogota);
+  // An admission that comes from an appointment starts with its professional, date and attention type.
+  const [tipo, setTipo] = useState<string>(a.cita?.tipoAtencion ?? '');
+  const [profesionalId, setProfesionalId] = useState(a.cita?.profesionalId ?? '');
+  const [fecha, setFecha] = useState(() => (a.cita && a.cita.fecha >= hoyEnBogota() ? a.cita.fecha : hoyEnBogota()));
   const [autorizacion, setAutorizacion] = useState('');
   const [contratoId, setContratoId] = useState('');
   const [errores, setErrores] = useState<Record<string, string>>({});

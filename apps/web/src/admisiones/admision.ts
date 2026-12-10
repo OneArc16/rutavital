@@ -21,6 +21,8 @@ export interface Admision {
   cobroPendiente: boolean;
   cobroMotivo: string | null;
   motivoAnulacion: string | null;
+  /** Citas S5: the appointment this admission came from. */
+  cita?: { id: string; profesionalId: string; fecha: string; tipoAtencion: TipoAtencion | null } | null;
   paciente: { id: string; tipoDoc: string; numDoc: string; primerApellido: string; segundoApellido?: string | null; primerNombre: string; segundoNombre?: string | null; fechaNacimiento: string };
 }
 

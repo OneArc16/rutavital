@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useRegistrarAdmision } from '../admisiones/admision';
 import { usePermisos } from '../app/modulos';
 import { Alert, Button, Field, Select } from '../components/ui';
+import { ProximasCitas } from '../citas/ProximasCitas';
 import { Acompanantes } from './Acompanantes';
 import {
   afiliacion,
@@ -79,13 +80,28 @@ export function PacientesPage() {
         </div>
       )}
       {paciente && (
-        <FichaPaciente paciente={paciente} puedeEditar={permisos.has('paciente.editar')} puedeAdmitir={permisos.has('admision.gestionar')} />
+        <FichaPaciente
+          paciente={paciente}
+          puedeEditar={permisos.has('paciente.editar')}
+          puedeAdmitir={permisos.has('admision.gestionar')}
+          puedeCitar={permisos.has('cita.gestionar')}
+        />
       )}
     </section>
   );
 }
 
-function FichaPaciente({ paciente: p, puedeEditar, puedeAdmitir }: { paciente: Paciente; puedeEditar: boolean; puedeAdmitir: boolean }) {
+function FichaPaciente({
+  paciente: p,
+  puedeEditar,
+  puedeAdmitir,
+  puedeCitar,
+}: {
+  paciente: Paciente;
+  puedeEditar: boolean;
+  puedeAdmitir: boolean;
+  puedeCitar: boolean;
+}) {
   const id = useId();
   const registrar = useRegistrarAdmision();
   const iniciales = `${p.primerNombre.trim().charAt(0)}${p.primerApellido.trim().charAt(0)}`.toUpperCase();
@@ -168,6 +184,7 @@ function FichaPaciente({ paciente: p, puedeEditar, puedeAdmitir }: { paciente: P
         ))}
       </div>
       <Acompanantes paciente={p} puedeEditar={puedeEditar} />
+      {puedeCitar && <ProximasCitas pacienteId={p.id} tipoDoc={p.tipoDoc} numDoc={p.numDoc} />}
     </section>
   );
 }
