@@ -77,10 +77,29 @@ describe('patients (T9)', () => {
     await user.click(screen.getByRole('button', { name: /buscar/i }));
 
     const ficha = await screen.findByRole('region', { name: 'Laura Gómez' });
+    expect(within(ficha).getByText('CC 1020304050')).toBeInTheDocument();
+    expect(within(ficha).getByRole('heading', { name: 'Datos personales' })).toBeInTheDocument();
+    expect(within(ficha).getByRole('heading', { name: 'Afiliación en salud' })).toBeInTheDocument();
+    expect(within(ficha).getByRole('heading', { name: 'Contacto' })).toBeInTheDocument();
     expect(within(ficha).getByText('36 años')).toBeInTheDocument();
     expect(within(ficha).getByText('EPS Demo')).toBeInTheDocument();
     expect(within(ficha).getByText('Contributivo · cotizante · rango B')).toBeInTheDocument();
+    expect(within(ficha).getByRole('link', { name: 'Editar datos' })).toHaveAttribute('href', '/pacientes/editar?tipoDoc=CC&numDoc=1020304050');
+    expect(within(ficha).getByRole('button', { name: 'Registrar admisión' })).toBeEnabled();
     expect(calls.find((c) => c.key === 'GET /pacientes')?.url).toBe('/pacientes?tipoDoc=CC&numDoc=1020304050');
+  });
+
+  it('keeps the patient record read-only for staff with only search permission', async () => {
+    api({
+      'GET /auth/sedes': { status: 200, body: [{ ...SEDE, permisos: ['paciente.leer'] }] },
+      'GET /pacientes': { status: 200, body: PACIENTE },
+    });
+    window.history.pushState({}, '', '/pacientes?tipoDoc=CC&numDoc=1020304050');
+    render(<App />);
+
+    const ficha = await screen.findByRole('region', { name: 'Laura Gómez' });
+    expect(within(ficha).queryByRole('link', { name: 'Editar datos' })).not.toBeInTheDocument();
+    expect(within(ficha).queryByRole('button', { name: 'Registrar admisión' })).not.toBeInTheDocument();
   });
 
   it('offers to register a patient that is not found, keeping the document', async () => {
@@ -89,6 +108,8 @@ describe('patients (T9)', () => {
     const user = userEvent.setup();
     await user.type(screen.getByLabelText('Número de documento'), '999');
     await user.click(screen.getByRole('button', { name: /buscar/i }));
+    expect(await screen.findByRole('heading', { name: 'Paciente no encontrado' })).toBeInTheDocument();
+    expect(screen.getByText('No hay un paciente con CC 999.')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: /registrar paciente/i }));
 
     expect(await screen.findByRole('heading', { name: 'Registrar paciente' })).toBeInTheDocument();
@@ -104,12 +125,15 @@ describe('patients (T9)', () => {
     render(<App />);
     const user = userEvent.setup();
     await screen.findByRole('heading', { name: 'Registrar paciente' });
+    expect(screen.getByLabelText('Nombre del acompañante')).not.toBeRequired();
 
     await user.type(screen.getByLabelText('Nombres'), 'Mateo');
     await user.type(screen.getByLabelText('Apellidos'), 'Ríos');
     await user.type(screen.getByLabelText('Fecha de nacimiento'), '2018-04-10');
+    expect(screen.getByLabelText('Nombre del acompañante')).toBeRequired();
     await user.selectOptions(screen.getByLabelText('Sexo biológico'), 'H');
     await user.selectOptions(screen.getByLabelText('Régimen'), 'subsidiado');
+    expect(screen.getByLabelText('EPS')).toBeRequired();
     await user.selectOptions(await screen.findByLabelText('EPS'), 'EPS001');
     await user.selectOptions(screen.getByLabelText('Pertenencia étnica'), 'ninguna');
     await user.selectOptions(screen.getByLabelText('Discapacidad'), 'ninguna');
@@ -120,6 +144,7 @@ describe('patients (T9)', () => {
 
     await user.click(screen.getByRole('button', { name: /guardar paciente/i }));
     expect(await screen.findByText('Los menores de 18 años requieren acompañante.')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Acompañante' })).toHaveFocus();
     expect(calls.some((c) => c.key === 'POST /pacientes')).toBe(false);
 
     await user.type(screen.getByLabelText('Nombre del acompañante'), 'Rosa Ríos');
@@ -136,6 +161,27 @@ describe('patients (T9)', () => {
       autorizaTratamientoDatos: true,
       acompanantes: [{ nombre: 'Rosa Ríos', parentesco: 'madre', telefono: '3007654321' }],
     });
+  });
+
+  it('marks required controls and takes the user to the first invalid field', async () => {
+    const calls = api({});
+    window.history.pushState({}, '', '/pacientes/nuevo');
+    render(<App />);
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { name: 'Registrar paciente' });
+
+    const documento = screen.getByLabelText('Número de documento');
+    expect(documento).toBeRequired();
+    expect(screen.getByRole('combobox', { name: 'Municipio' })).toBeRequired();
+    expect(screen.getByLabelText('Correo electrónico')).not.toBeRequired();
+    expect(screen.getByRole('checkbox', { name: /autoriza el tratamiento de sus datos/i })).toBeRequired();
+
+    await user.click(screen.getByRole('button', { name: 'Guardar paciente' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Revise los campos marcados antes de guardar.');
+    expect(documento).toHaveAttribute('aria-invalid', 'true');
+    expect(documento).toHaveAccessibleDescription('Obligatorio.');
+    expect(documento).toHaveFocus();
+    expect(calls.some((c) => c.key === 'POST /pacientes')).toBe(false);
   });
 
   it('edits a patient, sending only the fields that changed', async () => {

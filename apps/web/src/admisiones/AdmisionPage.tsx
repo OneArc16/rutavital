@@ -30,16 +30,24 @@ export function AdmisionPage() {
   if (error) return <Alert tono="error">{error.message}</Alert>;
 
   return (
-    <section className="flex max-w-4xl flex-col gap-5">
-      <header className="flex flex-wrap items-center gap-3">
-        <h1 className="flex items-center gap-2 text-xl font-semibold">
-          <ClipboardList aria-hidden className="size-5 text-primario" />
-          Admisión de {a.paciente.nombres} {a.paciente.apellidos}
-        </h1>
-        <EstadoAdmisionChip estado={a.estado} />
-        <span className="text-sm text-texto-suave">
-          {a.paciente.tipoDoc} {a.paciente.numDoc}
-        </span>
+    <section aria-labelledby="admision-titulo" className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+      <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-borde bg-superficie p-5 shadow-sm sm:p-6">
+        <div className="flex min-w-0 items-start gap-4">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primario-tenue text-primario">
+            <ClipboardList aria-hidden className="size-5" />
+          </span>
+          <div className="min-w-0 [overflow-wrap:anywhere]">
+            <p className="mb-1 text-sm font-medium text-primario">Admisiones</p>
+            <h1 id="admision-titulo" className="text-2xl font-semibold tracking-tight sm:text-3xl">
+              Admisión de {a.paciente.nombres} {a.paciente.apellidos}
+            </h1>
+            <p className="mt-1 text-sm text-texto-suave">{a.paciente.tipoDoc} {a.paciente.numDoc}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 text-sm text-texto-suave">
+          <span>Estado</span>
+          <EstadoAdmisionChip estado={a.estado} />
+        </div>
       </header>
 
       {a.estado === 'registrada' ? <ActivarAdmision admision={a} /> : <ResumenAdmision admision={a} />}
@@ -71,6 +79,8 @@ function ActivarAdmision({ admision: a }: { admision: Admision }) {
     enabled: fechaOk,
   });
   const candidatos = contratos.data ?? [];
+  const consultandoContratos = contratos.isPending || contratos.isFetching;
+  const muestraSelectorContrato = fechaOk && !consultandoContratos && !contratos.isError && candidatos.length > 1;
 
   function enviar(e: FormEvent) {
     e.preventDefault();
@@ -94,80 +104,99 @@ function ActivarAdmision({ admision: a }: { admision: Admision }) {
   }
 
   return (
-    <form aria-label="Activar admisión" onSubmit={enviar} noValidate className="flex flex-col gap-4 rounded-control border border-borde bg-superficie p-4">
-      <h2 className="font-semibold">Activar admisión</h2>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Select label="Tipo de atención" value={tipo} onChange={(e) => setTipo(e.target.value)} error={errores.tipo}>
-          <option value="">Seleccione…</option>
-          {TIPOS_ATENCION.map((t) => (
-            <option key={t} value={t}>
-              {TIPO_ATENCION_ETIQUETA[t]}
-            </option>
-          ))}
-        </Select>
-        <Select label="Profesional" value={profesionalId} onChange={(e) => setProfesionalId(e.target.value)} error={errores.profesional}>
-          <option value="">{profesionales.isPending ? 'Cargando…' : 'Seleccione…'}</option>
-          {profesionales.data?.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.nombre} · {PROFESION(p.profesion)}
-            </option>
-          ))}
-        </Select>
-        <Field
-          label="Fecha de atención"
-          type="date"
-          min={hoyEnBogota()}
-          value={fecha}
-          onChange={(e) => {
-            // The candidates depend on the date: a choice made for another date no longer applies.
-            setFecha(e.target.value);
-            setContratoId('');
-          }}
-          error={errores.fecha}
-        />
-        <Field label="Número de autorización" autoComplete="off" value={autorizacion} onChange={(e) => setAutorizacion(e.target.value)} ayuda="Si la EPS la exige." />
+    <form aria-labelledby="activar-admision-titulo" onSubmit={enviar} noValidate className="rounded-2xl border border-borde bg-superficie shadow-sm">
+      <div className="border-b border-borde px-4 py-4 sm:px-5">
+        <h2 id="activar-admision-titulo" className="text-xl font-semibold tracking-tight">Activar admisión</h2>
+        <p className="mt-1 text-sm text-texto-suave">Complete los datos de la atención y revise el contrato antes de activar.</p>
       </div>
 
-      <dl className="grid gap-3 text-sm sm:grid-cols-3">
-        <div>
-          <dt className="text-texto-suave">Curso de vida</dt>
-          <dd>{fechaOk ? <CursoVidaChip curso={cursoDeVida(a.paciente.fechaNacimiento, fecha)} /> : '—'}</dd>
-        </div>
-        <div>
-          <dt className="text-texto-suave">Contrato</dt>
-          <dd>
-            {contratos.isFetching ? (
-              'Consultando…'
-            ) : contratos.isError ? (
-              <span className="text-peligro">No se pudieron consultar los contratos.</span>
-            ) : candidatos.length === 0 ? (
-              'Sin contrato vigente: se atiende como particular.'
-            ) : candidatos.length === 1 ? (
-              `${candidatos[0].numero} · ${MODALIDAD_ETIQUETA[candidatos[0].modalidad]}`
-            ) : (
-              <Select label="Contrato aplicable" value={contratoId} onChange={(e) => setContratoId(e.target.value)}>
-                <option value="">Seleccione…</option>
-                {candidatos.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.numero} · {MODALIDAD_ETIQUETA[c.modalidad]}
-                  </option>
-                ))}
-              </Select>
-            )}
-            {errores.contrato && <p className="mt-1 text-sm text-peligro">{errores.contrato}</p>}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-texto-suave">Cápita</dt>
-          <dd>{capita.data ? (capita.data.enCapita ? capita.data.etiqueta : capita.data.motivo) : '—'}</dd>
-        </div>
-      </dl>
+      <div className="grid items-start gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-6">
+        <fieldset className="min-w-0">
+          <legend className="text-sm font-semibold">Datos de la atención</legend>
+          <p className="mt-1 mb-4 text-sm text-texto-suave">El tipo de atención, el profesional y la fecha son obligatorios.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Select label="Tipo de atención" required className="w-full min-w-0" value={tipo} onChange={(e) => setTipo(e.target.value)} error={errores.tipo}>
+              <option value="">Seleccione…</option>
+              {TIPOS_ATENCION.map((t) => (
+                <option key={t} value={t}>
+                  {TIPO_ATENCION_ETIQUETA[t]}
+                </option>
+              ))}
+            </Select>
+            <Select label="Profesional" required className="w-full min-w-0" value={profesionalId} onChange={(e) => setProfesionalId(e.target.value)} error={errores.profesional}>
+              <option value="">{profesionales.isPending ? 'Cargando…' : 'Seleccione…'}</option>
+              {profesionales.data?.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nombre} · {PROFESION(p.profesion)}
+                </option>
+              ))}
+            </Select>
+            <Field
+              label="Fecha de atención"
+              type="date"
+              required
+              className="w-full min-w-0"
+              min={hoyEnBogota()}
+              value={fecha}
+              onChange={(e) => {
+                // The candidates depend on the date: a choice made for another date no longer applies.
+                setFecha(e.target.value);
+                setContratoId('');
+              }}
+              error={errores.fecha}
+            />
+            <Field label="Número de autorización" className="w-full min-w-0" autoComplete="off" value={autorizacion} onChange={(e) => setAutorizacion(e.target.value)} ayuda="Si la EPS la exige." />
+          </div>
+        </fieldset>
 
-      {activar.error && <Alert tono="error">{activar.error.message}</Alert>}
-      <div>
-        <Button type="submit" cargando={activar.isPending}>
-          Activar
-        </Button>
+        <section aria-labelledby="activar-admision-revision" className="min-w-0 rounded-xl border border-borde bg-fondo p-4">
+          <h3 id="activar-admision-revision" className="mb-3 font-semibold">Antes de activar</h3>
+          <dl className="space-y-3 text-sm [overflow-wrap:anywhere]">
+            <div>
+              <dt className="mb-1 font-medium">Contrato</dt>
+              <dd className="text-texto-suave">
+                {!fechaOk ? (
+                  'Seleccione una fecha válida para consultar los contratos.'
+                ) : consultandoContratos ? (
+                  <span role="status">Consultando…</span>
+                ) : contratos.isError ? (
+                  <span className="text-peligro">No se pudieron consultar los contratos.</span>
+                ) : candidatos.length === 0 ? (
+                  'Sin contrato vigente: se atiende como particular.'
+                ) : candidatos.length === 1 ? (
+                  `${candidatos[0].numero} · ${MODALIDAD_ETIQUETA[candidatos[0].modalidad]}`
+                ) : (
+                  <Select label="Contrato aplicable" required className="w-full min-w-0" value={contratoId} onChange={(e) => setContratoId(e.target.value)} error={errores.contrato}>
+                    <option value="">Seleccione…</option>
+                    {candidatos.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.numero} · {MODALIDAD_ETIQUETA[c.modalidad]}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+                {!muestraSelectorContrato && errores.contrato && <p className="mt-1 text-sm text-peligro">{errores.contrato}</p>}
+              </dd>
+            </div>
+            <div className="border-t border-borde pt-3">
+              <dt className="mb-1 font-medium">Curso de vida</dt>
+              <dd className="text-texto-suave">{fechaOk ? <CursoVidaChip curso={cursoDeVida(a.paciente.fechaNacimiento, fecha)} /> : '—'}</dd>
+            </div>
+            <div className="border-t border-borde pt-3">
+              <dt className="mb-1 font-medium">Cápita</dt>
+              <dd className="text-texto-suave">{capita.data ? (capita.data.enCapita ? capita.data.etiqueta : capita.data.motivo) : '—'}</dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+
+      <div className="space-y-3 border-t border-borde px-4 py-4 sm:px-5">
+        {activar.error && <Alert tono="error">{activar.error.message}</Alert>}
+        <div className="flex sm:justify-end">
+          <Button type="submit" className="w-full sm:w-auto" cargando={activar.isPending}>
+            Activar
+          </Button>
+        </div>
       </div>
     </form>
   );

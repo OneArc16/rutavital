@@ -77,6 +77,19 @@ describe('application shell (T9)', () => {
     expect(within(nav).queryByRole('link', { name: /mi bandeja/i })).not.toBeInTheDocument();
   });
 
+  it('uses theme-aware contrast colors in the dashboard hero', async () => {
+    api([RECEPCION]);
+    render(<App />);
+
+    const heading = await screen.findByRole('heading', { name: 'Hola, María' });
+    const hero = heading.closest('div.rv-appear')! as HTMLElement;
+    expect(hero).toHaveClass('text-primario-contraste');
+    expect(within(hero).getByText(/\d{4}/).parentElement as HTMLElement).toHaveClass('text-primario-contraste');
+    expect(within(hero).getByText(/Su jornada de atención/)).toHaveClass('text-primario-contraste');
+    expect(within(hero).getByText('Sede Centro').parentElement as HTMLElement).toHaveClass('text-primario-contraste');
+    expect(within(hero).getByRole('link', { name: /Ir a la agenda/ })).toHaveClass('bg-primario-tenue', 'text-primario');
+  });
+
   it('switches the active sede and recomputes the menu', async () => {
     api([RECEPCION, CONSULTORIO]);
     render(<App />);
@@ -98,6 +111,7 @@ describe('application shell (T9)', () => {
     await user.click(within(nav).getByRole('link', { name: /agenda/i }));
 
     expect(await screen.findByRole('heading', { name: 'Juan Álvarez' })).toBeInTheDocument();
+    expect(screen.getByText('2 atenciones')).toBeInTheDocument();
     expect(screen.getByText('Sofía Pérez')).toBeInTheDocument();
     expect(screen.getByText('Primera infancia')).toBeInTheDocument();
     expect(screen.getByText('Anulada')).toBeInTheDocument();

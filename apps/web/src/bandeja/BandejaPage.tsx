@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { edadEnAnios, hoyEnBogota } from '@rutavital/shared';
-import { LoaderCircle, Stethoscope } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronDown, LoaderCircle, Stethoscope } from 'lucide-react';
+import { useId, useState } from 'react';
 import type { Admision } from '../admisiones/admision';
 import { Soportes } from '../admisiones/Soportes';
 import { CursoVidaChip, EstadoAdmisionChip } from '../components/chips';
@@ -26,19 +26,48 @@ export function BandejaPage() {
   });
 
   return (
-    <section className="flex max-w-4xl flex-col gap-4">
-      <h1 className="flex items-center gap-2 text-xl font-semibold">
-        <Stethoscope aria-hidden className="size-5 text-primario" /> Mi bandeja
-      </h1>
-      {isPending && <LoaderCircle aria-label="Cargando bandeja" className="size-6 animate-spin text-primario" />}
+    <section className="mx-auto w-full max-w-7xl space-y-6" aria-labelledby="bandeja-titulo">
+      <header className="flex items-start gap-4 rounded-2xl border border-borde bg-superficie p-5 shadow-sm sm:p-6">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primario-tenue text-primario">
+          <Stethoscope aria-hidden className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <p className="mb-1 text-sm font-medium text-primario">Atención clínica</p>
+          <h1 id="bandeja-titulo" className="text-2xl font-semibold tracking-tight sm:text-3xl">Mi bandeja</h1>
+          <p className="mt-1 text-sm text-texto-suave">Consulte los pacientes de hoy y sus soportes. La lista se actualiza automáticamente.</p>
+        </div>
+      </header>
+
+      {isPending && (
+        <div role="status" className="flex min-h-32 items-center justify-center gap-3 rounded-2xl border border-borde bg-superficie p-4 text-sm text-texto-suave">
+          <LoaderCircle aria-hidden className="size-5 shrink-0 text-primario motion-safe:animate-spin" />
+          Cargando bandeja…
+        </div>
+      )}
       {error && <Alert tono="error">{error.message}</Alert>}
-      {data?.length === 0 && <p className="text-texto-suave">No tiene pacientes activados para hoy.</p>}
+      {data?.length === 0 && (
+        <div className="rv-appear rounded-2xl border border-dashed border-borde bg-superficie px-5 py-10 text-center">
+          <h2 className="font-semibold">No tiene pacientes activados para hoy.</h2>
+          <p className="mt-1 text-sm text-texto-suave">Las nuevas admisiones asignadas aparecerán aquí.</p>
+        </div>
+      )}
       {data && data.length > 0 && (
-        <ol className="flex flex-col gap-3">
-          {data.map((a, i) => (
-            <FilaBandeja key={a.id} admision={a} turno={i + 1} />
-          ))}
-        </ol>
+        <div className="rv-appear rounded-2xl border border-borde bg-superficie shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-borde px-4 py-4 sm:px-5">
+            <div>
+              <h2 id="bandeja-atenciones" className="font-semibold">Atenciones de hoy</h2>
+              <p className="mt-1 text-sm text-texto-suave">En orden de llegada</p>
+            </div>
+            <span className="rounded-full bg-primario-tenue px-3 py-1 text-sm font-medium text-primario">
+              {data.length} {data.length === 1 ? 'atención' : 'atenciones'}
+            </span>
+          </div>
+          <ol role="list" aria-labelledby="bandeja-atenciones" className="divide-y divide-borde">
+            {data.map((a, i) => (
+              <FilaBandeja key={a.id} admision={a} turno={i + 1} />
+            ))}
+          </ol>
+        </div>
       )}
     </section>
   );
@@ -46,33 +75,37 @@ export function BandejaPage() {
 
 function FilaBandeja({ admision: a, turno }: { admision: Admision; turno: number }) {
   const [verSoportes, setVerSoportes] = useState(false);
+  const idSoportes = useId();
   const nombre = `${a.paciente.nombres} ${a.paciente.apellidos}`;
   return (
-    <li className="rounded-control border border-borde bg-superficie">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-        <span aria-label={`Turno ${turno}`} className="grid size-8 place-items-center rounded-full bg-primario-tenue text-sm font-semibold text-primario">
-          {turno}
-        </span>
-        <div className="flex min-w-48 flex-col">
-          <span className="font-medium">{nombre}</span>
-          <span className="text-sm text-texto-suave">
-            {a.paciente.tipoDoc} {a.paciente.numDoc} · {edad(a.paciente.fechaNacimiento)}
+    <li>
+      <div className="flex flex-col gap-3 px-4 py-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-primario-tenue text-sm font-semibold tabular-nums text-primario">
+            <span className="sr-only">Turno </span>{turno}
           </span>
+          <div className="min-w-0 [overflow-wrap:anywhere]">
+            <p className="font-semibold">{nombre}</p>
+            <p className="text-sm text-texto-suave">
+              {a.paciente.tipoDoc} {a.paciente.numDoc} · {edad(a.paciente.fechaNacimiento)}
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <CursoVidaChip curso={a.cursoVida} />
+              {a.tipoAtencion && <span className="text-xs text-texto-suave">{TIPO_ATENCION_ETIQUETA[a.tipoAtencion]}</span>}
+            </div>
+          </div>
         </div>
-        <CursoVidaChip curso={a.cursoVida} />
-        {a.tipoAtencion && <span className="text-sm text-texto-suave">{TIPO_ATENCION_ETIQUETA[a.tipoAtencion]}</span>}
-        <span className="ml-auto flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 lg:shrink-0">
           <EstadoAdmisionChip estado={a.estado} />
-          <Button variant="fantasma" aria-expanded={verSoportes} aria-label={`Ver soportes de ${nombre}`} onClick={() => setVerSoportes((v) => !v)}>
+          <Button type="button" variant="contorno" aria-expanded={verSoportes} aria-controls={idSoportes} aria-label={`Ver soportes de ${nombre}`} onClick={() => setVerSoportes((v) => !v)}>
             Soportes
+            <ChevronDown aria-hidden className={`size-4 shrink-0 motion-safe:transition-transform ${verSoportes ? 'rotate-180' : ''}`} />
           </Button>
-        </span>
-      </div>
-      {verSoportes && (
-        <div className="border-t border-borde p-3">
-          <Soportes admisionId={a.id} puedeSubir={false} />
         </div>
-      )}
+      </div>
+      <div id={idSoportes} hidden={!verSoportes} className="border-t border-borde bg-fondo p-4 sm:px-5">
+        {verSoportes && <Soportes admisionId={a.id} puedeSubir={false} />}
+      </div>
     </li>
   );
 }

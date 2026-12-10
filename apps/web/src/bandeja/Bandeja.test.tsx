@@ -43,6 +43,7 @@ describe("professional's tray (T9)", () => {
     abrir();
     expect(await screen.findByRole('heading', { name: 'Mi bandeja', level: 1 })).toBeInTheDocument();
     const filas = await screen.findAllByRole('listitem');
+    expect(screen.getByText('2 atenciones')).toBeInTheDocument();
     expect(within(filas[0]).getByText('Sofía Pérez')).toBeInTheDocument();
     expect(within(filas[0]).getByText(/RC 1a1 · 3 años/)).toBeInTheDocument();
     expect(within(filas[0]).getByText('Primera infancia')).toBeInTheDocument();
@@ -73,11 +74,25 @@ describe("professional's tray (T9)", () => {
     });
     abrir();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Ver soportes de Sofía Pérez' }));
+    const boton = await screen.findByRole('button', { name: 'Ver soportes de Sofía Pérez' });
+    expect(screen.getByText('1 atención')).toBeInTheDocument();
+    expect(boton).toHaveAttribute('aria-expanded', 'false');
+    const panel = document.getElementById(boton.getAttribute('aria-controls') ?? '');
+    expect(panel).not.toBeNull();
+    expect(panel).not.toBeVisible();
+    expect(calls.some((c) => c.key === 'GET /admisiones/a1/soportes')).toBe(false);
+
+    await user.click(boton);
+    expect(boton).toHaveAttribute('aria-expanded', 'true');
+    expect(panel).toBeVisible();
 
     const soportes = await screen.findByRole('region', { name: 'Soportes' });
     expect(await within(soportes).findByText('orden.pdf')).toBeInTheDocument();
     expect(within(soportes).queryByRole('button', { name: 'Subir soporte' })).not.toBeInTheDocument();
     expect(calls.some((c) => c.key === 'GET /admisiones/a1/soportes')).toBe(true);
+
+    await user.click(boton);
+    expect(boton).toHaveAttribute('aria-expanded', 'false');
+    expect(panel).not.toBeVisible();
   });
 });

@@ -1,0 +1,8 @@
+.patient-intake label:has(+ :required)::after {
+  content: ' *' / '';
+  color: var(--peligro);
+}
+
+.patient-intake [aria-invalid='true'] {
+  scroll-margin-block-start: 5rem;
+}

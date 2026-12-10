@@ -19,17 +19,45 @@ export function CajaPage() {
   const cerrada = Boolean(resumen.data?.cierre);
 
   return (
-    <div className="flex max-w-5xl flex-col gap-6">
-      <h1 className="flex items-center gap-2 text-xl font-semibold">
-        <Wallet aria-hidden className="size-5 text-primario" /> Caja
-      </h1>
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+      <header className="flex items-start gap-4 rounded-2xl border border-borde bg-superficie p-5 shadow-sm sm:p-6">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primario-tenue text-primario">
+          <Wallet aria-hidden className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Caja</h1>
+          <p className="mt-1 text-sm text-texto-suave">Revise los cobros pendientes y consulte los recaudos del día.</p>
+        </div>
+      </header>
 
-      <Seccion titulo="Por cobrar" cargando={pendientes.isPending} error={pendientes.error}>
-        {pendientes.data?.length === 0 && <p className="text-sm text-texto-suave">No hay cobros pendientes hoy.</p>}
-        <ul className="divide-y divide-borde">
-          {pendientes.data?.map((p) => <FilaPorCobrar key={p.admisionId} item={p} cerrada={cerrada} />)}
-        </ul>
-      </Seccion>
+      <section aria-labelledby="caja-por-cobrar" className="rounded-2xl border border-borde bg-superficie shadow-sm">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-borde px-4 py-4 sm:px-5">
+          <div>
+            <h2 id="caja-por-cobrar" className="text-lg font-semibold tracking-tight">Por cobrar</h2>
+            <p className="mt-1 text-sm text-texto-suave">Confirme el paciente y el valor antes de registrar el pago.</p>
+          </div>
+          {pendientes.data && (
+            <span className="rounded-full bg-primario-tenue px-3 py-1 text-sm font-medium text-primario">
+              {pendientes.data.length} {pendientes.data.length === 1 ? 'admisión' : 'admisiones'}
+            </span>
+          )}
+        </header>
+        {pendientes.isPending && (
+          <div role="status" className="flex items-center justify-center gap-3 px-4 py-8 text-sm text-texto-suave">
+            <LoaderCircle aria-hidden className="size-5 shrink-0 text-primario motion-safe:animate-spin" />
+            Cargando cobros pendientes…
+          </div>
+        )}
+        {pendientes.error && <div className="p-4"><Alert tono="error">{pendientes.error.message}</Alert></div>}
+        {pendientes.data?.length === 0 && (
+          <p className="px-4 py-8 text-center text-sm text-texto-suave">No hay cobros pendientes hoy.</p>
+        )}
+        {pendientes.data && pendientes.data.length > 0 && (
+          <ul role="list" className="rv-appear divide-y divide-borde">
+            {pendientes.data.map((p) => <FilaPorCobrar key={p.admisionId} item={p} cerrada={cerrada} />)}
+          </ul>
+        )}
+      </section>
 
       <Seccion titulo="Resumen del día" cargando={resumen.isPending} error={resumen.error}>
         {resumen.data && <ResumenDia resumen={resumen.data} />}
@@ -98,27 +126,33 @@ function FilaPorCobrar({ item: p, cerrada }: { item: PorCobrar; cerrada: boolean
   }
 
   return (
-    <li className="flex flex-col gap-3 py-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <span className="font-medium">
-          {p.paciente.nombres} {p.paciente.apellidos}
-        </span>
-        <span className="text-sm text-texto-suave">
-          {p.paciente.tipoDoc} {p.paciente.numDoc}
-          {p.tipoAtencion && ` · ${TIPO_ATENCION_ETIQUETA[p.tipoAtencion]}`}
-        </span>
+    <li className="space-y-4 px-4 py-5 sm:px-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 [overflow-wrap:anywhere]">
+          <h3 className="font-semibold">{p.paciente.nombres} {p.paciente.apellidos}</h3>
+          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-texto-suave">
+            <span>{p.paciente.tipoDoc} {p.paciente.numDoc}</span>
+            {p.tipoAtencion && <span>{TIPO_ATENCION_ETIQUETA[p.tipoAtencion]}</span>}
+          </div>
+        </div>
         {p.cobroPendiente ? (
-          <span className="text-sm text-advertencia">{p.cobroMotivo}</span>
-        ) : (
-          <span className="ml-auto font-semibold">{p.cobroValor !== null && enPesos(p.cobroValor)}</span>
+          <div className="rounded-control border-l-2 border-advertencia bg-fondo px-3 py-2 text-sm [overflow-wrap:anywhere] sm:max-w-xs">
+            <p className="font-semibold">Pendiente de liquidación</p>
+            {p.cobroMotivo && <p className="mt-1 text-texto-suave">{p.cobroMotivo}</p>}
+          </div>
+        ) : p.cobroValor !== null && (
+          <dl className="self-start rounded-xl bg-primario-tenue px-3 py-2 text-primario sm:shrink-0 sm:text-right">
+            <dt className="text-xs font-medium">Valor a cobrar</dt>
+            <dd className="mt-0.5 text-lg font-semibold tabular-nums">{enPesos(p.cobroValor)}</dd>
+          </dl>
         )}
       </div>
 
       {!exonerando && (
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
           {!p.cobroPendiente && (
             <>
-              <Select label="Medio de pago" value={medio} onChange={(e) => setMedio(e.target.value as MedioPago)}>
+              <Select label="Medio de pago" className="w-full sm:w-48" value={medio} onChange={(e) => setMedio(e.target.value as MedioPago)}>
                 {Object.entries(MEDIOS_PAGO).map(([valor, etiqueta]) => (
                   <option key={valor} value={valor}>
                     {etiqueta}
@@ -136,7 +170,7 @@ function FilaPorCobrar({ item: p, cerrada }: { item: PorCobrar; cerrada: boolean
         </div>
       )}
       {exonerando && (
-        <form onSubmit={confirmarExoneracion} noValidate className="flex max-w-xl flex-col gap-3">
+        <form onSubmit={confirmarExoneracion} noValidate className="flex max-w-xl flex-col gap-3 rounded-xl border border-borde bg-fondo p-3 sm:p-4">
           <Field
             label="Justificación"
             value={justificacion}
@@ -145,7 +179,7 @@ function FilaPorCobrar({ item: p, cerrada }: { item: PorCobrar; cerrada: boolean
             error={errorJustificacion}
             ayuda="Queda en la auditoría con el valor anterior."
           />
-          <div className="flex gap-3">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <Button type="submit" cargando={exonerar.isPending}>
               Confirmar exoneración
             </Button>

@@ -3,6 +3,8 @@ import {
   actualizarPacienteSchema,
   crearPacienteSchema,
   DISCAPACIDAD,
+  esFechaValida,
+  esMenorDeEdad,
   ETNIA,
   hoyEnBogota,
   IDENTIDAD_GENERO,
@@ -13,13 +15,14 @@ import {
   TIPO_AFILIADO,
   ZONA,
 } from '@rutavital/shared';
-import { LoaderCircle } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { LoaderCircle, Users } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import type { z } from 'zod';
 import { Alert, Button, Field, Select } from '../components/ui';
 import { api } from '../lib/api';
 import { ComboMunicipio } from './ComboMunicipio';
+import './PacienteFormPage.css';
 import {
   clavePaciente,
   DISCAPACIDAD_ETIQUETA,
@@ -30,6 +33,7 @@ import {
   SEXO_ETIQUETA,
   TIPO_AFILIADO_ETIQUETA,
   useCatalogo,
+  useEps,
   usePacientePorDocumento,
   ZONA_ETIQUETA,
   type Paciente,
@@ -61,6 +65,7 @@ type Valores = Record<Campo | 'acNombre' | 'acParentesco' | 'acTelefono' | 'acDo
 type Errores = Partial<Record<keyof Valores | 'acompanantes', string>>;
 
 const OPCIONALES = new Set<Campo>(['identidadGenero', 'tipoAfiliado', 'rangoIngreso', 'epsCodigo', 'telefono', 'email', 'direccion']);
+const OBLIGATORIOS = new Set<keyof Valores>(CAMPOS.filter((campo) => !OPCIONALES.has(campo)));
 
 function valoresDe(p: Paciente | undefined, tipoDoc: string, numDoc: string): Valores {
   return {
@@ -154,16 +159,34 @@ function FormularioPaciente({ paciente, tipoDoc, numDoc }: { paciente?: Paciente
   const [errs, setErrs] = useState<Errores>({});
   const [fallo, setFallo] = useState<string>();
   const [guardando, setGuardando] = useState(false);
+  const formulario = useRef<HTMLFormElement>(null);
+  const idAutorizacion = useId();
   const tipos = useCatalogo('tipo-documento');
-  const eps = useCatalogo('eps');
+  const eps = useEps(v.regimen);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+
+  // When editing, the patient's current EPS stays selectable even if it is not listed for the regime.
+  const actualEps = paciente?.eps && v.epsCodigo === paciente.eps.codigo ? paciente.eps : null;
+  const opcionesEps = [...(eps.data ?? []), ...(actualEps && !eps.data?.some((x) => x.codigo === actualEps.codigo) ? [actualEps] : [])];
+
+  const tieneErrores = Object.keys(errs).length > 0;
+  const requiereAcompanante = !editar && (
+    (esFechaValida(v.fechaNacimiento) && esMenorDeEdad(v.fechaNacimiento)) || acompanantes(v).length > 0
+  );
+
+  useEffect(() => {
+    if (tieneErrores) formulario.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [errs, tieneErrores]);
 
   const set = (campo: keyof Valores, valor: string | boolean) => setV((prev) => ({ ...prev, [campo]: valor }));
   const texto = (campo: keyof Valores) => ({
     value: v[campo] as string,
     onChange: (e: { target: { value: string } }) => set(campo, e.target.value),
     error: errs[campo],
+    required: OBLIGATORIOS.has(campo)
+      || (campo === 'epsCodigo' && v.regimen !== '' && v.regimen !== 'no_asegurado')
+      || (requiereAcompanante && (campo === 'acNombre' || campo === 'acParentesco' || campo === 'acTelefono')),
   });
 
   function cuerpo(): { ok: true; datos: object } | { ok: false; errores: Errores } {
@@ -215,9 +238,20 @@ function FormularioPaciente({ paciente, tipoDoc, numDoc }: { paciente?: Paciente
   );
 
   return (
-    <section className="max-w-4xl">
-      <h1 className="mb-5 text-xl font-semibold">{editar ? 'Editar paciente' : 'Registrar paciente'}</h1>
-      <form onSubmit={guardar} noValidate className="flex flex-col gap-6">
+    <section aria-labelledby="paciente-form-titulo" className="mx-auto w-full max-w-5xl space-y-6">
+      <header className="flex items-start gap-4 rounded-2xl border border-borde bg-superficie p-5 shadow-sm sm:p-6">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primario-tenue text-primario">
+          <Users aria-hidden className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <p className="mb-1 text-sm font-medium text-primario">Pacientes</p>
+          <h1 id="paciente-form-titulo" className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            {editar ? 'Editar paciente' : 'Registrar paciente'}
+          </h1>
+          <p className="mt-1 text-sm text-texto-suave">Los campos marcados con un asterisco son obligatorios.</p>
+        </div>
+      </header>
+      <form ref={formulario} onSubmit={guardar} noValidate className="patient-intake flex flex-col gap-6">
         <Grupo titulo="Identificación">
           <Select label="Tipo de documento" {...texto('tipoDoc')}>
             {(tipos.data ?? [{ codigo: v.tipoDoc, nombre: v.tipoDoc }]).map((t) => (
@@ -245,15 +279,20 @@ function FormularioPaciente({ paciente, tipoDoc, numDoc }: { paciente?: Paciente
         </Grupo>
 
         <Grupo titulo="Afiliación">
-          <Select label="Régimen" {...texto('regimen')}>
+          <Select
+            label="Régimen"
+            {...texto('regimen')}
+            // Each regime has its own EPS codes: a choice made for another regime no longer applies.
+            onChange={(e) => setV((prev) => ({ ...prev, regimen: e.target.value, epsCodigo: '' }))}
+          >
             {opciones(REGIMEN, REGIMEN_ETIQUETA)}
           </Select>
           {v.regimen !== 'no_asegurado' && (
             <Select label="EPS" {...texto('epsCodigo')}>
               <option value="">Seleccione…</option>
-              {eps.data?.map((x) => (
+              {opcionesEps.map((x) => (
                 <option key={x.codigo} value={x.codigo}>
-                  {x.nombre}
+                  {x.nombre} · {x.codigo}
                 </option>
               ))}
             </Select>
@@ -286,48 +325,63 @@ function FormularioPaciente({ paciente, tipoDoc, numDoc }: { paciente?: Paciente
 
         {!editar && (
           <>
-            <Grupo titulo="Acompañante" ayuda="Obligatorio para menores de 18 años.">
+            <Grupo titulo="Acompañante" ayuda="Obligatorio para menores de 18 años." error={errs.acompanantes}>
               <Field label="Nombre del acompañante" autoComplete="off" {...texto('acNombre')} />
               <Field label="Parentesco" autoComplete="off" {...texto('acParentesco')} />
               <Field label="Teléfono del acompañante" type="tel" autoComplete="off" {...texto('acTelefono')} />
               <Field label="Documento del acompañante" autoComplete="off" {...texto('acDocumento')} />
-              {errs.acompanantes && <p className="text-sm text-peligro sm:col-span-2">{errs.acompanantes}</p>}
             </Grupo>
-            <div className="flex flex-col gap-1">
-              <label className="flex items-start gap-2 text-sm">
+            <div className="rounded-2xl border border-borde bg-superficie px-4 py-4 sm:px-5">
+              <label className="flex items-start gap-3 text-sm font-medium">
                 <input
                   type="checkbox"
+                  required
                   checked={v.autoriza}
                   onChange={(e) => set('autoriza', e.target.checked)}
                   aria-invalid={errs.autoriza ? true : undefined}
-                  className="mt-0.5 size-4"
+                  aria-describedby={errs.autoriza ? idAutorizacion : undefined}
+                  className="mt-0.5 size-4 shrink-0 accent-primario"
                 />
-                El paciente autoriza el tratamiento de sus datos personales (Ley 1581 de 2012).
+                <span>
+                  El paciente autoriza el tratamiento de sus datos personales (Ley 1581 de 2012).
+                  <span aria-hidden className="text-peligro"> *</span>
+                </span>
               </label>
-              {errs.autoriza && <p className="text-sm text-peligro">{errs.autoriza}</p>}
+              {errs.autoriza && <p id={idAutorizacion} className="mt-2 text-sm text-peligro">{errs.autoriza}</p>}
             </div>
           </>
         )}
 
-        {fallo && <Alert tono="error">{fallo}</Alert>}
-        <div className="flex gap-3">
-          <Button type="submit" cargando={guardando}>
-            {editar ? 'Guardar cambios' : 'Guardar paciente'}
-          </Button>
-          <Button type="button" variant="fantasma" onClick={() => navigate(-1)}>
-            Cancelar
-          </Button>
+        <div className="space-y-3 rounded-2xl border border-borde bg-superficie p-4 shadow-sm sm:p-5">
+          {tieneErrores && <Alert tono="error">Revise los campos marcados antes de guardar.</Alert>}
+          {fallo && <Alert tono="error">{fallo}</Alert>}
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+            <Button type="submit" cargando={guardando}>
+              {editar ? 'Guardar cambios' : 'Guardar paciente'}
+            </Button>
+            <Button type="button" variant="fantasma" onClick={() => navigate(-1)}>
+              Cancelar
+            </Button>
+          </div>
         </div>
       </form>
     </section>
   );
 }
 
-function Grupo({ titulo, ayuda, children }: { titulo: string; ayuda?: string; children: ReactNode }) {
+function Grupo({ titulo, ayuda, error, children }: { titulo: string; ayuda?: string; error?: string; children: ReactNode }) {
+  const id = useId();
+  const descripcion = [error && `${id}-error`, ayuda && `${id}-ayuda`].filter(Boolean).join(' ') || undefined;
   return (
-    <fieldset className="rounded-control border border-borde bg-superficie px-4 pb-4">
-      <legend className="px-1 text-sm font-semibold">{titulo}</legend>
-      {ayuda && <p className="mb-2 text-sm text-texto-suave">{ayuda}</p>}
+    <fieldset
+      aria-invalid={error ? true : undefined}
+      aria-describedby={descripcion}
+      tabIndex={error ? -1 : undefined}
+      className="min-w-0 rounded-2xl border border-borde bg-superficie px-4 pt-2 pb-5 shadow-sm sm:px-5"
+    >
+      <legend className="rounded-lg bg-primario-tenue px-2.5 py-1 text-sm font-semibold text-primario">{titulo}</legend>
+      {ayuda && <p id={`${id}-ayuda`} className="mb-3 text-sm text-texto-suave">{ayuda}</p>}
+      {error && <p id={`${id}-error`} className="mb-3 rounded-control border-l-2 border-peligro bg-fondo px-3 py-2 text-sm text-texto">{error}</p>}
       <div className="grid gap-4 sm:grid-cols-2">{children}</div>
     </fieldset>
   );

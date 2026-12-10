@@ -83,6 +83,10 @@ describe('cash desk (T9)', () => {
     const user = userEvent.setup();
     const porCobrar = await screen.findByRole('region', { name: 'Por cobrar' });
     const fila = (await within(porCobrar).findByText('Laura Gómez')).closest('li')!;
+    expect(within(porCobrar).getByText('2 admisiones')).toBeInTheDocument();
+    expect(within(fila).getByRole('heading', { name: 'Laura Gómez' })).toBeInTheDocument();
+    expect(within(fila).getByText('CC 1020304050')).toBeInTheDocument();
+    expect(within(fila).getByText('Valor a cobrar')).toBeInTheDocument();
     expect(within(fila).getByText(/4\.700/)).toBeInTheDocument();
     await user.selectOptions(within(fila).getByLabelText('Medio de pago'), 'datafono');
     await user.click(within(fila).getByRole('button', { name: 'Cobrar' }));
@@ -100,7 +104,9 @@ describe('cash desk (T9)', () => {
     const user = userEvent.setup();
     const porCobrar = await screen.findByRole('region', { name: 'Por cobrar' });
     const fila = (await within(porCobrar).findByText('Pedro Ruiz')).closest('li')!;
+    expect(within(fila).getByText('Pendiente de liquidación')).toBeInTheDocument();
     expect(within(fila).getByText('Falta el rango de ingreso del paciente.')).toBeInTheDocument();
+    expect(within(fila).queryByText('Valor a cobrar')).not.toBeInTheDocument();
     expect(within(fila).queryByRole('button', { name: 'Cobrar' })).not.toBeInTheDocument();
 
     await user.click(within(fila).getByRole('button', { name: 'Exonerar' }));
@@ -112,6 +118,21 @@ describe('cash desk (T9)', () => {
     await user.click(within(fila).getByRole('button', { name: 'Confirmar exoneración' }));
     await vi.waitFor(() => expect(calls.some((c) => c.key === 'POST /admisiones/ad2/exonerar')).toBe(true));
     expect(calls.find((c) => c.key === 'POST /admisiones/ad2/exonerar')?.body).toEqual({ justificacion: 'corta por víctima del conflicto' });
+  });
+
+  it('keeps the collection action disabled after cash closing', async () => {
+    const calls = caja({
+      'GET /caja/resumen': { status: 200, body: { ...RESUMEN, cierre: { totalEfectivo: 4700, efectivoContado: 4700, diferencia: 0, observaciones: null } } },
+    });
+    await abrirCaja();
+    const porCobrar = await screen.findByRole('region', { name: 'Por cobrar' });
+    const fila = (await within(porCobrar).findByText('Laura Gómez')).closest('li')!;
+    expect(await within(fila).findByText('La caja de hoy está cerrada.')).toBeInTheDocument();
+
+    const cobrar = within(fila).getByRole('button', { name: 'Cobrar' });
+    expect(cobrar).toBeDisabled();
+    await userEvent.click(cobrar);
+    expect(calls.some((c) => c.key === 'POST /admisiones/ad1/recaudo')).toBe(false);
   });
 
   it('closes the cash with the counted cash and shows the difference', async () => {

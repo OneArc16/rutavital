@@ -106,6 +106,19 @@ export function usePacientePorDocumento(tipoDoc: string, numDoc: string) {
   });
 }
 
+/**
+ * EPS that insure the given regime (SISPRO gives the same EPS a different code per regime).
+ * Nothing to list for the uninsured or before a regime is chosen.
+ */
+export function useEps(regimen: string) {
+  return useQuery({
+    queryKey: ['catalogo', 'eps', regimen],
+    queryFn: () => api.get<OpcionCatalogo[]>(`/catalogos/eps?${new URLSearchParams({ regimen })}`),
+    enabled: regimen !== '' && regimen !== 'no_asegurado',
+    staleTime: Infinity,
+  });
+}
+
 /** Small official catalogs for selects; they change only with a new official file. */
 export function useCatalogo(tipo: 'tipo-documento' | 'eps') {
   return useQuery({

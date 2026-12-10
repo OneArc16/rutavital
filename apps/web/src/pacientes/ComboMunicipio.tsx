@@ -56,12 +56,13 @@ export function ComboMunicipio({
       <input
         id={id}
         role="combobox"
+        required
         aria-expanded={visible}
         aria-controls={`${id}-lista`}
         aria-autocomplete="list"
         aria-activedescendant={visible ? `${id}-op-${activo}` : undefined}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : `${id}-ayuda`}
+        aria-describedby={error ? `${id}-error` : undefined}
         autoComplete="off"
         value={texto}
         onChange={(e) => {
@@ -97,13 +98,9 @@ export function ComboMunicipio({
           ))}
         </ul>
       )}
-      {error ? (
+      {error && (
         <p id={`${id}-error`} className="text-sm text-peligro">
           {error}
-        </p>
-      ) : (
-        <p id={`${id}-ayuda`} className="text-sm text-texto-suave">
-          Escriba al menos dos letras del nombre o el código DIVIPOLA.
         </p>
       )}
     </div>

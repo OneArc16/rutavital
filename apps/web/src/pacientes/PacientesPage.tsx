@@ -34,36 +34,50 @@ export function PacientesPage() {
   }
 
   return (
-    <section className="max-w-4xl">
-      <h1 className="mb-5 flex items-center gap-2 text-xl font-semibold">
-        <Users aria-hidden className="size-5 text-primario" /> Pacientes
-      </h1>
-
-      <form onSubmit={buscar} role="search" className="mb-6 flex flex-wrap items-end gap-3">
-        <Select label="Tipo de documento" value={tipo} onChange={(e) => setTipo(e.target.value)}>
-          {(tipos.data ?? [{ codigo: tipo, nombre: tipo }]).map((t) => (
-            <option key={t.codigo} value={t.codigo}>
-              {t.codigo} · {t.nombre}
-            </option>
-          ))}
-        </Select>
-        <div className="min-w-56 flex-1">
-          <Field label="Número de documento" value={numero} onChange={(e) => setNumero(e.target.value)} autoComplete="off" autoFocus />
+    <section aria-labelledby="pacientes-titulo" className="mx-auto w-full max-w-7xl space-y-6">
+      <header className="flex items-start gap-4 rounded-2xl border border-borde bg-superficie p-5 shadow-sm sm:p-6">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primario-tenue text-primario">
+          <Users aria-hidden className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <p className="mb-1 text-sm font-medium text-primario">Registro de pacientes</p>
+          <h1 id="pacientes-titulo" className="text-2xl font-semibold tracking-tight sm:text-3xl">Pacientes</h1>
+          <p className="mt-1 text-sm text-texto-suave">Consulte la ficha de un paciente antes de registrar una admisión.</p>
         </div>
-        <Button type="submit" cargando={isFetching}>
-          <Search aria-hidden className="size-4" /> Buscar
-        </Button>
+      </header>
+
+      <form onSubmit={buscar} role="search" aria-labelledby="pacientes-busqueda" className="rounded-2xl border border-borde bg-superficie p-4 shadow-sm sm:p-5">
+        <h2 id="pacientes-busqueda" className="mb-4 font-semibold">Buscar por documento</h2>
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+          <Select label="Tipo de documento" className="w-full min-w-0" value={tipo} onChange={(e) => setTipo(e.target.value)}>
+            {(tipos.data ?? [{ codigo: tipo, nombre: tipo }]).map((t) => (
+              <option key={t.codigo} value={t.codigo}>
+                {t.codigo} · {t.nombre}
+              </option>
+            ))}
+          </Select>
+          <Field label="Número de documento" className="w-full min-w-0" value={numero} onChange={(e) => setNumero(e.target.value)} autoComplete="off" autoFocus />
+          <Button type="submit" cargando={isFetching}>
+            <Search aria-hidden className="size-4" /> Buscar
+          </Button>
+        </div>
       </form>
 
-      {isFetching && !paciente && <LoaderCircle aria-label="Buscando paciente" className="size-6 animate-spin text-primario" />}
+      {isFetching && !paciente && (
+        <div role="status" className="flex min-h-28 items-center justify-center gap-3 rounded-2xl border border-borde bg-superficie p-4 text-sm text-texto-suave">
+          <LoaderCircle aria-hidden className="size-5 shrink-0 text-primario motion-safe:animate-spin" />
+          Buscando paciente…
+        </div>
+      )}
       {error && <Alert tono="error">{error.message}</Alert>}
       {paciente === null && (
-        <div className="flex flex-wrap items-center gap-3 rounded-control border border-borde bg-superficie px-4 py-3">
-          <p className="text-texto-suave">
-            No hay un paciente con {tipoDoc} {numDoc}.
-          </p>
+        <div className="rv-appear flex flex-col gap-4 rounded-2xl border border-dashed border-borde bg-superficie p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 [overflow-wrap:anywhere]">
+            <h2 className="font-semibold">Paciente no encontrado</h2>
+            <p role="status" className="mt-1 text-sm text-texto-suave">No hay un paciente con {tipoDoc} {numDoc}.</p>
+          </div>
           {permisos.has('paciente.crear') && (
-            <Button variant="contorno" onClick={() => navigate(`/pacientes/nuevo?${documentoQuery(tipoDoc, numDoc)}`)}>
+            <Button variant="contorno" className="shrink-0" onClick={() => navigate(`/pacientes/nuevo?${documentoQuery(tipoDoc, numDoc)}`)}>
               <UserPlus aria-hidden className="size-4" /> Registrar paciente
             </Button>
           )}
@@ -79,38 +93,63 @@ export function PacientesPage() {
 function FichaPaciente({ paciente: p, puedeEditar, puedeAdmitir }: { paciente: Paciente; puedeEditar: boolean; puedeAdmitir: boolean }) {
   const id = useId();
   const registrar = useRegistrarAdmision();
-  const datos: [string, string][] = [
-    ['Edad', p.edad === 1 ? '1 año' : `${p.edad} años`],
-    ['Fecha de nacimiento', p.fechaNacimiento],
-    ['Sexo biológico', SEXO_ETIQUETA[p.sexoBiologico]],
-    ['Afiliación', afiliacion(p)],
-    ['EPS', p.eps?.nombre ?? 'Sin EPS'],
-    ['Municipio', `${p.municipio.nombre} (${p.municipio.departamentoNombre})${p.zona ? ` · ${ZONA_ETIQUETA[p.zona]}` : ''}`],
-    ['Teléfono', p.telefono ?? '—'],
-    ['Correo', p.email ?? '—'],
-    ['Dirección', p.direccion ?? '—'],
+  const iniciales = `${p.nombres.trim().charAt(0)}${p.apellidos.trim().charAt(0)}`.toUpperCase();
+  const secciones: { titulo: string; datos: [string, string][] }[] = [
+    {
+      titulo: 'Datos personales',
+      datos: [
+        ['Edad', p.edad === 1 ? '1 año' : `${p.edad} años`],
+        ['Fecha de nacimiento', p.fechaNacimiento],
+        ['Sexo biológico', SEXO_ETIQUETA[p.sexoBiologico]],
+      ],
+    },
+    {
+      titulo: 'Afiliación en salud',
+      datos: [
+        ['Afiliación', afiliacion(p)],
+        ['EPS', p.eps?.nombre ?? 'Sin EPS'],
+      ],
+    },
+    {
+      titulo: 'Contacto',
+      datos: [
+        ['Municipio', `${p.municipio.nombre} (${p.municipio.departamentoNombre})${p.zona ? ` · ${ZONA_ETIQUETA[p.zona]}` : ''}`],
+        ['Teléfono', p.telefono ?? '—'],
+        ['Correo', p.email ?? '—'],
+        ['Dirección', p.direccion ?? '—'],
+      ],
+    },
   ];
   return (
-    <section aria-labelledby={id} className="rounded-control border border-borde bg-superficie">
-      <header className="flex flex-wrap items-baseline gap-3 border-b border-borde px-4 py-3">
-        <h2 id={id} className="text-lg font-semibold">
-          {p.nombres} {p.apellidos}
-        </h2>
-        <span className="text-sm text-texto-suave">
-          {p.tipoDoc} {p.numDoc}
-        </span>
-        {puedeEditar && (
-          <Link
-            to={`/pacientes/editar?${documentoQuery(p.tipoDoc, p.numDoc)}`}
-            className="ml-auto rounded-control px-3 py-2 text-sm font-medium text-primario hover:bg-primario-tenue"
-          >
-            Editar datos
-          </Link>
-        )}
-        {puedeAdmitir && (
-          <Button className={puedeEditar ? '' : 'ml-auto'} onClick={() => registrar.mutate(p.id)} cargando={registrar.isPending}>
-            Registrar admisión
-          </Button>
+    <section aria-labelledby={id} className="rv-appear rounded-2xl border border-borde bg-superficie shadow-sm">
+      <header className="flex flex-col gap-4 border-b border-borde p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
+          <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-xl bg-primario-tenue font-semibold text-primario">
+            {iniciales}
+          </span>
+          <div className="min-w-0 [overflow-wrap:anywhere]">
+            <h2 id={id} className="text-xl font-semibold tracking-tight sm:text-2xl">{p.nombres} {p.apellidos}</h2>
+            <p className="mt-1 inline-block rounded-full bg-primario-tenue px-2.5 py-1 text-sm font-medium text-primario">
+              {p.tipoDoc} {p.numDoc}
+            </p>
+          </div>
+        </div>
+        {(puedeEditar || puedeAdmitir) && (
+          <div className="flex flex-wrap gap-2 lg:shrink-0">
+            {puedeEditar && (
+              <Link
+                to={`/pacientes/editar?${documentoQuery(p.tipoDoc, p.numDoc)}`}
+                className="inline-flex min-h-10 items-center justify-center rounded-control border border-borde px-4 text-sm font-medium text-texto transition-colors hover:bg-primario-tenue"
+              >
+                Editar datos
+              </Link>
+            )}
+            {puedeAdmitir && (
+              <Button onClick={() => registrar.mutate(p.id)} cargando={registrar.isPending}>
+                Registrar admisión
+              </Button>
+            )}
+          </div>
         )}
       </header>
       {registrar.error && (
@@ -118,14 +157,21 @@ function FichaPaciente({ paciente: p, puedeEditar, puedeAdmitir }: { paciente: P
           <Alert tono="error">{registrar.error.message}</Alert>
         </div>
       )}
-      <dl className="grid gap-x-6 gap-y-3 px-4 py-4 text-sm sm:grid-cols-2">
-        {datos.map(([etiqueta, valor]) => (
-          <div key={etiqueta}>
-            <dt className="text-texto-suave">{etiqueta}</dt>
-            <dd className="font-medium">{valor}</dd>
+      <div className="grid gap-3 p-4 sm:p-5 lg:grid-cols-3 lg:gap-4">
+        {secciones.map(({ titulo, datos }) => (
+          <div key={titulo} className="min-w-0 rounded-xl border border-borde bg-fondo p-4">
+            <h3 className="mb-3 text-sm font-semibold">{titulo}</h3>
+            <dl className="space-y-2.5 text-sm [overflow-wrap:anywhere]">
+              {datos.map(([etiqueta, valor]) => (
+                <div key={etiqueta}>
+                  <dt className="text-texto-suave">{etiqueta}</dt>
+                  <dd className="font-medium">{valor}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
         ))}
-      </dl>
+      </div>
       <Acompanantes paciente={p} puedeEditar={puedeEditar} />
     </section>
   );

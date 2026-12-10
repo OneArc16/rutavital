@@ -111,6 +111,9 @@ describe('admissions (T9)', () => {
     const user = userEvent.setup();
     const form = await screen.findByRole('form', { name: 'Activar admisión' });
 
+    expect(within(form).getByRole('group', { name: 'Datos de la atención' })).toBeInTheDocument();
+    expect(within(form).getByRole('region', { name: 'Antes de activar' })).toBeInTheDocument();
+    expect(within(form).getByLabelText('Fecha de atención')).toBeRequired();
     expect(within(form).getByText('Adultez')).toBeInTheDocument();
     expect(await within(form).findByText(/CT-001/)).toBeInTheDocument();
     expect(within(form).getByText('La EPS no tiene contrato de cápita vigente en esta sede.')).toBeInTheDocument();
@@ -141,6 +144,24 @@ describe('admissions (T9)', () => {
     await user.click(within(form).getByRole('button', { name: /activar/i }));
 
     expect(await within(form).findByText('Elija el contrato.')).toBeInTheDocument();
+    expect(within(form).getByLabelText('Contrato aplicable')).toBeRequired();
+    expect(within(form).getByLabelText('Contrato aplicable')).toHaveAccessibleDescription('Elija el contrato.');
+    expect(calls.some((c) => c.key === 'POST /admisiones/ad1/activar')).toBe(false);
+  });
+
+  it('does not show the particular preview when the attention date is missing', async () => {
+    const calls = apiFalsa(PERMISOS, rutasActivacion([]));
+    abrir('/admisiones/ad1');
+    const user = userEvent.setup();
+    const form = await screen.findByRole('form', { name: 'Activar admisión' });
+    expect(await within(form).findByText('Sin contrato vigente: se atiende como particular.')).toBeInTheDocument();
+
+    await user.clear(within(form).getByLabelText('Fecha de atención'));
+
+    expect(within(form).getByText('Seleccione una fecha válida para consultar los contratos.')).toBeInTheDocument();
+    expect(within(form).queryByText(/se atiende como particular/)).not.toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Activar' }));
+    expect(within(form).getByLabelText('Fecha de atención')).toHaveAttribute('aria-invalid', 'true');
     expect(calls.some((c) => c.key === 'POST /admisiones/ad1/activar')).toBe(false);
   });
 
