@@ -91,6 +91,8 @@ Permission `caja.recaudar`. `POST /admisiones/:id/recaudo` `{ medioPago: efectiv
 
 Daily closing: `GET /caja/resumen?fecha=` shows the signed-in cashier's day in the sede (count and total per payment means, annulled receipts, closing if done); `POST /caja/cierre` `{ efectivoContado, observaciones? }` closes today once, storing totals and the difference against the counted cash; `GET /caja/cierres?fecha=` lists the sede's closings. After closing, that cashier cannot collect or annul receipts of that day. Closings are immutable.
 
+For the cash screen: `GET /caja/pendientes` lists today's admissions in the sede with a cuota to collect or a pending settlement (with its reason) and no valid receipt; `GET /caja/recibos?fecha=` lists the signed-in cashier's receipts of the day, annulled ones included, with the patient.
+
 ### Capitation
 
 `POST /contratos/:id/poblacion` (permission `capita.cargar`, administrators and admissions clerks; multipart `archivo` CSV with `tipo_doc`, `num_doc` and optionally `nombres`, `fecha_nacimiento`, `sexo`, `municipio`, plus `periodo` AAAA-MM) loads a capitation contract's monthly population once, all-or-nothing, and reports total, additions and removals against the previous month. `GET /pacientes/:id/capita?fecha=` answers "En cápita · EPS · régimen · periodo" or why not. When the patient is not in it, `POST /admisiones/:id/novedad-capita` records the action taken (`verificacion_adres` with result and date, `atencion_evento`, `reporte_eps`); `GET /admisiones/:id/novedades-capita` lists them.

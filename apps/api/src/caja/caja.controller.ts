@@ -44,6 +44,18 @@ export class CajaController {
     return this.cierres.listar(q.fecha ?? hoyEnBogota(), actor(auth, req));
   }
 
+  /** Today's admissions in this sede with a cuota to collect (or a pending settlement) and no valid receipt. */
+  @Get('caja/pendientes')
+  pendientes(@CurrentAuth() auth: AuthContext, @Req() req: Request) {
+    return this.recaudos.pendientes(hoyEnBogota(), actor(auth, req));
+  }
+
+  /** The signed-in cashier's receipts of the day in this sede, annulled ones included. */
+  @Get('caja/recibos')
+  recibos(@Query({ schema: fechaSchema }) q: z.infer<typeof fechaSchema>, @CurrentAuth() auth: AuthContext, @Req() req: Request) {
+    return this.recaudos.delDia(q.fecha ?? hoyEnBogota(), actor(auth, req));
+  }
+
   /** The value is the cuota settled at activation; the client only chooses the payment means. */
   @Post('admisiones/:id/recaudo')
   recaudar(

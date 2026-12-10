@@ -1,10 +1,10 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import type { RequestMeta } from '../auth/session.service.js';
-import { Prisma, type MedioPago, type Recaudo } from '../generated/prisma/client.js';
+import { Prisma, type EstadoAdmision, type MedioPago, type Recaudo } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { hoyEnBogota } from '@rutavital/shared';
-import { bloquearCaja, cajaCerrada, MENSAJES_CIERRE } from './cierres.service.js';
+import { bloquearCaja, cajaCerrada, MENSAJES_CIERRE, rangoDelDia } from './cierres.service.js';
 
 export interface Actor extends RequestMeta {
   usuarioId: string;
@@ -24,7 +24,7 @@ export const MENSAJES_RECAUDO = {
   estadoExoneracion: 'Solo se exonera una admisión activada o en atención.',
 } as const;
 
-const ESTADOS_COBRABLES = ['activada', 'en_atencion', 'cerrada'];
+const ESTADOS_COBRABLES: EstadoAdmision[] = ['activada', 'en_atencion', 'cerrada'];
 
 export const formatoRecibo = (n: number) => `RC-${String(n).padStart(6, '0')}`;
 
@@ -145,6 +145,49 @@ export class RecaudosService {
       detalle: { exoneracionManual: true, justificacion },
     });
     return { id: admisionId, ...despues };
+  }
+
+  pendientes(fecha: string, actor: Actor) {
+    return this.prisma.withSede(actor.sedeId, async (tx) => {
+      const filas = await tx.admision.findMany({
+        where: {
+          sedeId: actor.sedeId,
+          fechaAtencion: new Date(`${fecha}T00:00:00Z`),
+          estado: { in: ESTADOS_COBRABLES },
+          cobroExonerado: false,
+          OR: [{ cobroPendiente: true }, { cobroConcepto: { not: null }, cobroValor: { gt: 0 } }],
+          recaudos: { none: { estado: 'vigente' } },
+        },
+        select: {
+          id: true,
+          tipoAtencion: true,
+          cobroConcepto: true,
+          cobroValor: true,
+          cobroPendiente: true,
+          cobroMotivo: true,
+          activadaEn: true,
+          paciente: { select: { tipoDoc: true, numDoc: true, nombres: true, apellidos: true } },
+        },
+        orderBy: { activadaEn: 'asc' },
+      });
+      return filas.map(({ id, cobroValor, ...resto }) => ({
+        admisionId: id,
+        ...resto,
+        cobroValor: cobroValor === null ? null : Number(cobroValor),
+      }));
+    });
+  }
+
+  delDia(fecha: string, actor: Actor) {
+    const { desde, hasta } = rangoDelDia(fecha);
+    return this.prisma.withSede(actor.sedeId, async (tx) => {
+      const filas = await tx.recaudo.findMany({
+        where: { cajeroId: actor.usuarioId, sedeId: actor.sedeId, fecha: { gte: desde, lt: hasta } },
+        include: { admision: { select: { paciente: { select: { tipoDoc: true, numDoc: true, nombres: true, apellidos: true } } } } },
+        orderBy: { numeroRecibo: 'desc' },
+      });
+      return filas.map(({ admision, ...r }) => ({ ...vistaRecaudo(r), paciente: admision.paciente }));
+    });
   }
 
   /** Receipt with what is needed to print it. */

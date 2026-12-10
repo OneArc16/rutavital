@@ -173,6 +173,48 @@ describe('cash collection and receipts (Fase 2 T7d)', () => {
     expect((await pagar(await admisionActiva(), 'efectivo', await login(auditor.usuario, auditor.password, sedeId))).status).toBe(403);
   });
 
+  describe('cash desk lists for the screen (T9)', () => {
+    type Pendiente = { admisionId: string; cobroValor: number | null; cobroPendiente: boolean; cobroMotivo: string; paciente: { nombres: string } };
+    const pendientes = async () => (await http().get('/caja/pendientes').set(headers)).body as Pendiente[];
+
+    it("lists today's admissions with something to collect until they are paid", async () => {
+      const id = await admisionActiva();
+      const sinRango = await admisionActiva({ rangoIngreso: null });
+      const antes = await pendientes();
+      expect(antes.find((p) => p.admisionId === id)).toMatchObject({
+        cobroValor: 5200,
+        cobroPendiente: false,
+        paciente: { nombres: 'Tomás' },
+      });
+      expect(antes.find((p) => p.admisionId === sinRango)).toMatchObject({ cobroPendiente: true });
+
+      await pagar(id, 'datafono');
+      expect((await pendientes()).some((p) => p.admisionId === id)).toBe(false);
+    });
+
+    it("lists the cashier's receipts of the day, annulled ones included", async () => {
+      const id = await admisionActiva();
+      const { body: recibo } = await pagar(id, 'transferencia_qr');
+      await http().post(`/recaudos/${recibo.id as string}/anular`).set(headers).send({ motivo: 'Cobro duplicado' });
+
+      const res = await http().get('/caja/recibos').set(headers);
+      expect(res.status).toBe(200);
+      expect(res.body.find((r: { id: string }) => r.id === recibo.id)).toMatchObject({
+        recibo: recibo.recibo,
+        valor: 5200,
+        medioPago: 'transferencia_qr',
+        estado: 'anulado',
+        admisionId: id,
+        paciente: { nombres: 'Tomás', apellidos: 'Vélez' },
+      });
+
+      const otro = await createUser(ctx.prisma);
+      await grantRole(ctx.prisma, otro.id, 'admisionista', sedeId);
+      const ajenos = await http().get('/caja/recibos').set(await login(otro.usuario, otro.password, sedeId));
+      expect(ajenos.body).toEqual([]);
+    });
+  });
+
   describe('manual exoneration (justified and audited)', () => {
     const exonerar = (id: string, body: object) => http().post(`/admisiones/${id}/exonerar`).set(headers).send(body);
 
