@@ -16,7 +16,7 @@ export function ProximasCitas({ pacienteId, tipoDoc, numDoc }: { pacienteId: str
   });
 
   return (
-    <section aria-labelledby={id} className="border-t border-borde px-4 py-4 text-sm sm:px-5">
+    <section aria-labelledby={id} className="px-4 py-4 text-sm sm:px-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h3 id={id} className="font-semibold">
           Próximas citas
@@ -30,7 +30,7 @@ export function ProximasCitas({ pacienteId, tipoDoc, numDoc }: { pacienteId: str
       </div>
       {citas.data?.length === 0 && <p className="rounded-xl border border-dashed border-borde px-4 py-5 text-center text-texto-suave">Sin citas pendientes.</p>}
       {citas.data && citas.data.length > 0 && (
-        <ul role="list" className="grid gap-3 sm:grid-cols-2">
+        <ul role="list" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
           {citas.data.map((c) => (
             <li key={c.id} className="rounded-xl border border-borde bg-fondo p-4">
               <p className="font-semibold">{fechaHora(c.inicio)}</p>

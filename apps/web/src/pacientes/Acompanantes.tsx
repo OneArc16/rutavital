@@ -56,7 +56,7 @@ export function Acompanantes({ paciente: p, puedeEditar }: { paciente: Paciente;
   if (!puedeEditar && p.acompanantes.length === 0) return null;
 
   return (
-    <section aria-labelledby={id} className="border-t border-borde px-4 py-4 text-sm sm:px-5">
+    <section aria-labelledby={id} className="px-4 py-4 text-sm sm:px-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <h3 id={id} className="font-semibold">
@@ -76,7 +76,7 @@ export function Acompanantes({ paciente: p, puedeEditar }: { paciente: Paciente;
       {p.acompanantes.length === 0 && (
         <p className="rounded-xl border border-dashed border-borde px-4 py-5 text-center text-texto-suave">Sin acompañantes registrados.</p>
       )}
-      <ul role="list" className="grid gap-3 sm:grid-cols-2">
+      <ul role="list" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
         {p.acompanantes.map((a) => (
           <li key={a.id ?? a.nombre} className="flex flex-col gap-3 rounded-xl border border-borde bg-fondo p-4">
             <div className="min-w-0 [overflow-wrap:anywhere]">

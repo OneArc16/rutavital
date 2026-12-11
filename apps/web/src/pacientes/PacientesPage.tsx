@@ -36,7 +36,7 @@ export function PacientesPage() {
   }
 
   return (
-    <section aria-labelledby="pacientes-titulo" className="mx-auto w-full max-w-7xl space-y-6">
+    <section aria-labelledby="pacientes-titulo" className="mx-auto w-full max-w-screen-2xl space-y-6">
       {/* The sidebar already says where the user is; the title stays for screen readers. */}
       <h1 id="pacientes-titulo" className="sr-only">
         Pacientes
@@ -168,7 +168,9 @@ function FichaPaciente({
           <Alert tono="error">{registrar.error.message}</Alert>
         </div>
       )}
-      <div className="grid gap-3 p-4 sm:p-5 lg:grid-cols-3 lg:gap-4">
+      {/* Wide screens: the data on the left, companions and appointments in a side column (less scrolling). */}
+      <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
+      <div className="grid content-start gap-3 p-4 sm:p-5 lg:grid-cols-3 lg:gap-4">
         {secciones.map(({ titulo, datos }) => (
           <div key={titulo} className="min-w-0 rounded-xl border border-borde bg-fondo p-4">
             <h3 className="mb-3 text-sm font-semibold">{titulo}</h3>
@@ -183,8 +185,11 @@ function FichaPaciente({
           </div>
         ))}
       </div>
-      <Acompanantes paciente={p} puedeEditar={puedeEditar} />
-      {puedeCitar && <ProximasCitas pacienteId={p.id} tipoDoc={p.tipoDoc} numDoc={p.numDoc} />}
+      <div className="divide-y divide-borde border-t border-borde xl:border-t-0 xl:border-l">
+        <Acompanantes paciente={p} puedeEditar={puedeEditar} />
+        {puedeCitar && <ProximasCitas pacienteId={p.id} tipoDoc={p.tipoDoc} numDoc={p.numDoc} />}
+      </div>
+      </div>
     </section>
   );
 }
