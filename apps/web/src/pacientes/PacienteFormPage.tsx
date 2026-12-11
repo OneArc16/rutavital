@@ -9,6 +9,7 @@ import {
   hoyEnBogota,
   IDENTIDAD_GENERO,
   MENSAJES_PACIENTE,
+  nombreCompleto,
   RANGO_INGRESO,
   REGIMEN,
   SEXO_BIOLOGICO,
@@ -39,6 +40,7 @@ import {
   ZONA_ETIQUETA,
   type Paciente,
 } from './paciente';
+import { notificar } from '../lib/notificar';
 
 /** Every input is a string; the payload maps empty strings to "not given". */
 const CAMPOS = [
@@ -224,6 +226,7 @@ function FormularioPaciente({ paciente, tipoDoc, numDoc }: { paciente?: Paciente
         ? await api.patch<Paciente>(`/pacientes/${paciente.id}`, c.datos)
         : await api.post<Paciente>('/pacientes', c.datos);
       queryClient.setQueryData(clavePaciente(guardado.tipoDoc, guardado.numDoc), guardado);
+      notificar.exito(editar ? 'Datos del paciente actualizados' : 'Paciente registrado', nombreCompleto(guardado));
       navigate(`/pacientes?${documentoQuery(guardado.tipoDoc, guardado.numDoc)}`);
     } catch (error) {
       setFallo(error instanceof Error ? error.message : 'No se pudo guardar.');

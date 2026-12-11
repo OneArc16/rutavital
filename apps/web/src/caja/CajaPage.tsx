@@ -8,6 +8,7 @@ import { Alert, Button, Field, Select } from '../components/ui';
 import { api, session } from '../lib/api';
 import { enPesos, fechaHora } from '../lib/formato';
 import { MEDIOS_PAGO, type Cierre, type MedioPago, type PorCobrar, type Recibo, type Resumen } from './caja';
+import { notificar } from '../lib/notificar';
 
 /** Everything on this page belongs to the signed-in cashier in the active sede. */
 const clave = (que: string) => ['caja', session.sede(), que] as const;
@@ -137,12 +138,16 @@ function FilaPorCobrar({ item: p, cerrada }: { item: PorCobrar; cerrada: boolean
     mutationFn: () => api.post<Recibo>(`/admisiones/${p.admisionId}/recaudo`, { medioPago: medio }),
     onSuccess: (r) => {
       void refrescar();
+      notificar.exito(`Pago registrado: recibo ${r.recibo}`, `${nombreCompleto(p.paciente)} · ${enPesos(r.valor)}`);
       navigate(`/caja/recibos/${r.id}`);
     },
   });
   const exonerar = useMutation({
     mutationFn: () => api.post(`/admisiones/${p.admisionId}/exonerar`, { justificacion: justificacion.trim() }),
-    onSuccess: () => void refrescar(),
+    onSuccess: () => {
+      void refrescar();
+      notificar.exito('Cobro exonerado', nombreCompleto(p.paciente));
+    },
   });
 
   function confirmarExoneracion(e: FormEvent) {
@@ -232,7 +237,11 @@ function ResumenDia({ resumen: r }: { resumen: Resumen }) {
   const refrescar = useRefrescarCaja();
   const cerrar = useMutation({
     mutationFn: (body: { efectivoContado: number; observaciones?: string }) => api.post<Cierre>('/caja/cierre', body),
-    onSuccess: () => void refrescar(),
+    onSuccess: (c) => {
+      void refrescar();
+      if (c.diferencia === 0) notificar.exito('Caja cerrada', 'El efectivo contado coincide con lo recaudado.');
+      else notificar.aviso('Caja cerrada con diferencia', `Diferencia de ${enPesos(c.diferencia)} en efectivo.`);
+    },
   });
   const cierre = r.cierre ?? cerrar.data ?? null;
 
@@ -319,6 +328,7 @@ function FilaRecibo({ recibo: r, cerrada }: { recibo: Recibo; cerrada: boolean }
     onSuccess: () => {
       setAnulando(false);
       void refrescar();
+      notificar.exito(`Recibo ${r.recibo} anulado`);
     },
   });
 

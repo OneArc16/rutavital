@@ -78,7 +78,10 @@ describe('appointments screen (citas T6)', () => {
     expect(ocho).toHaveAttribute('aria-pressed', 'true');
     await user.click(within(asignar).getByRole('button', { name: 'Asignar cita' }));
 
-    expect(await within(asignar).findByText(/Cita asignada/)).toBeInTheDocument();
+    // The confirmation is a success notification (Sonner), not an inline message.
+    const aviso = await screen.findByText('Cita asignada');
+    expect(aviso.closest('[data-sonner-toast]')).toHaveAttribute('data-type', 'success');
+    expect(screen.getByText(/Laura Gómez · .* con Juan Álvarez/)).toBeInTheDocument();
     expect(calls.find((c) => c.key === 'POST /citas')?.body).toEqual({ pacienteId: 'p1', cupoId: 'cu1' });
   });
 

@@ -10,6 +10,7 @@ import { api, session } from '../lib/api';
 import { fechaHora, horaBogota } from '../lib/formato';
 import { useCatalogo, usePacientePorDocumento } from '../pacientes/paciente';
 import { ESTADO_CITA, type Cita, type Cupo } from './cita';
+import { notificar } from '../lib/notificar';
 
 const PROFESION = (p: string) => (p === 'enfermeria' ? 'Enfermería' : 'Medicina');
 
@@ -68,7 +69,6 @@ function AsignarCita() {
   const [tipoAtencion, setTipoAtencion] = useState('');
   const [nota, setNota] = useState('');
   const [error, setError] = useState<string>();
-  const [asignada, setAsignada] = useState<Cita>();
   const refrescar = useRefrescarCitas();
 
   const tipos = useCatalogo('tipo-documento');
@@ -83,7 +83,7 @@ function AsignarCita() {
   const asignar = useMutation({
     mutationFn: (body: object) => api.post<Cita>('/citas', body),
     onSuccess: (c) => {
-      setAsignada(c);
+      notificar.exito('Cita asignada', `${nombreCompleto(c.paciente)} · ${fechaHora(c.inicio)} con ${c.profesional.nombre}`);
       setCupoId('');
       setNota('');
       void refrescar();
@@ -97,7 +97,6 @@ function AsignarCita() {
   }
 
   function confirmar() {
-    setAsignada(undefined);
     if (!paciente.data) return setError('Busque primero al paciente.');
     if (!profesionalId) return setError('Elija el profesional.');
     if (!cupoId) return setError('Elija un cupo libre.');
@@ -222,11 +221,6 @@ function AsignarCita() {
 
         {error && <p className="text-sm text-peligro">{error}</p>}
         {asignar.error && <Alert tono="error">{asignar.error.message}</Alert>}
-        {asignada && (
-          <Alert tono="exito">
-            Cita asignada: {nombreCompleto(asignada.paciente)} · {fechaHora(asignada.inicio)} con {asignada.profesional.nombre}.
-          </Alert>
-        )}
         <div>
           <Button onClick={confirmar} cargando={asignar.isPending}>
             Asignar cita
@@ -305,7 +299,13 @@ function FilaCita({ cita: c }: { cita: Cita }) {
     mutationFn: ({ ruta, body }: { ruta: string; body?: object }) => api.post<Cita>(`/citas/${c.id}/${ruta}`, body),
     onSuccess: (actualizada) => {
       void refrescar();
-      if (actualizada.admisionId) navigate(`/admisiones/${actualizada.admisionId}`);
+      const quien = nombreCompleto(actualizada.paciente);
+      if (actualizada.estado === 'cancelada') notificar.exito('Cita cancelada', quien);
+      if (actualizada.estado === 'no_asistio') notificar.exito('Inasistencia registrada', quien);
+      if (actualizada.admisionId) {
+        notificar.exito('Llegada registrada', `${quien}: se abrió la admisión.`);
+        navigate(`/admisiones/${actualizada.admisionId}`);
+      }
     },
   });
 

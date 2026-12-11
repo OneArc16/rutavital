@@ -12,6 +12,7 @@ import { GenerarAgendaPage } from './citas/GenerarAgendaPage';
 import { HorarioLaboralPage } from './citas/HorarioLaboralPage';
 import { ReciboPage } from './caja/ReciboPage';
 import { AppShell } from './app/AppShell';
+import { Notificaciones } from './components/Notificaciones';
 import { InicioPage } from './app/InicioPage';
 import { PacienteFormPage } from './pacientes/PacienteFormPage';
 import { PacientesPage } from './pacientes/PacientesPage';
@@ -191,6 +192,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <Pantalla />
+        <Notificaciones />
       </AuthProvider>
     </QueryClientProvider>
   );

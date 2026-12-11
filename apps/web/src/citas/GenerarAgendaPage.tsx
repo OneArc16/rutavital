@@ -6,6 +6,7 @@ import type { Profesional } from '../admisiones/admision';
 import { Alert, Button, Field, Select } from '../components/ui';
 import { api, session } from '../lib/api';
 import { fechaHora } from '../lib/formato';
+import { notificar } from '../lib/notificar';
 
 const DURACIONES = [10, 15, 20, 30, 40, 60];
 
@@ -82,7 +83,12 @@ function FormularioGenerar({ profesionales, cargando }: { profesionales?: Profes
 
   const generar = useMutation({
     mutationFn: (body: object) => api.post<Generacion>('/agendas/generar', body),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['agendas', session.sede()] }),
+    onSuccess: (g) => {
+      void queryClient.invalidateQueries({ queryKey: ['agendas', session.sede()] });
+      const sinHorario = g.detalle?.filter((d) => d.sinHorario).length ?? 0;
+      notificar.exito(`Se crearon ${g.cupos} cupos`, `${g.profesionales} ${g.profesionales === 1 ? 'médico' : 'médicos'}, del ${g.desde} al ${g.hasta}.`);
+      if (sinHorario > 0) notificar.aviso(`${sinHorario} ${sinHorario === 1 ? 'médico sin horario laboral' : 'médicos sin horario laboral'}`, 'No se les crearon cupos.');
+    },
   });
 
   const elegidos = (profesionales ?? []).filter((p) => !excluidos.has(p.id)).map((p) => p.id);
@@ -175,9 +181,7 @@ function FormularioGenerar({ profesionales, cargando }: { profesionales?: Profes
 function Resultado({ g }: { g: Generacion }) {
   return (
     <div className="flex flex-col gap-2">
-      <Alert tono="exito">
-        Se crearon {g.cupos} cupos para {g.profesionales} {g.profesionales === 1 ? 'médico' : 'médicos'} ({g.desde} a {g.hasta}).
-      </Alert>
+      <p className="text-sm font-medium">Resultado por médico</p>
       <ul role="list" className="divide-y divide-borde rounded-xl border border-borde text-sm">
         {g.detalle?.map((d) => (
           <li key={d.profesionalId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
@@ -237,6 +241,7 @@ function Bloqueos({ profesionales }: { profesionales: Profesional[] }) {
   const crear = useMutation({
     mutationFn: (body: object) => api.post(`/profesionales/${profesionalId}/bloqueos`, body),
     onSuccess: () => {
+      notificar.exito('Bloqueo registrado', 'Los cupos libres de ese periodo se desactivaron.');
       setV({ desde: '', hasta: '', motivo: '' });
       void queryClient.invalidateQueries({ queryKey: clave });
     },

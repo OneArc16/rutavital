@@ -7,6 +7,7 @@ import { useAuth } from '../auth/auth';
 import { Alert, Button, Field, Select } from '../components/ui';
 import { api, session } from '../lib/api';
 import { DIAS } from './cita';
+import { notificar } from '../lib/notificar';
 
 interface Bloque {
   diaSemana: number;
@@ -112,7 +113,6 @@ function FormularioHorario({
   const [nombre, setNombre] = useState(editando?.nombre ?? 'Horario laboral de sede');
   const [bloques, setBloques] = useState<BloqueForm[]>(() => (editando?.bloques ?? BLOQUES_INICIALES).map(conClave));
   const [errores, setErrores] = useState<Record<string, string>>({});
-  const [listo, setListo] = useState<string>();
 
   const profesionales = useQuery({
     queryKey: ['profesionales', sede],
@@ -125,14 +125,13 @@ function FormularioHorario({
       editando ? api.put<HorarioLaboralVista>(`/horarios-laborales/${editando.id}`, body, { sede }) : api.post<HorarioLaboralVista>('/horarios-laborales', body, { sede }),
     onSuccess: (h) => {
       void queryClient.invalidateQueries({ queryKey: ['horarios-laborales', sede] });
-      setListo(editando ? `Se guardaron los cambios de «${h.nombre}».` : `Se creó «${h.nombre}».`);
+      notificar.exito(editando ? 'Horario laboral actualizado' : 'Horario laboral creado', h.nombre);
       if (editando) onTerminar();
     },
   });
 
   function enviar(e: FormEvent) {
     e.preventDefault();
-    setListo(undefined);
     const datos = { nombre: nombre.trim(), bloques: bloques.map(({ diaSemana, horaInicio, horaFin }) => ({ diaSemana, horaInicio, horaFin })) };
     const r = editando
       ? editarHorarioLaboralSchema.safeParse(datos)
@@ -265,7 +264,6 @@ function FormularioHorario({
         </div>
 
         {guardar.error && <Alert tono="error">{guardar.error.message}</Alert>}
-        {listo && <Alert tono="exito">{listo}</Alert>}
         <div className="flex flex-wrap gap-3">
           <Button type="submit" cargando={guardar.isPending}>
             {editando ? 'Guardar cambios' : 'Guardar horario'}
@@ -301,6 +299,7 @@ function HorariosConfigurados({
     mutationFn: (horarioId: string) => api.patch(`/horarios-laborales/${horarioId}/desactivar`, undefined, { sede }),
     onSuccess: () => {
       setConfirmando(undefined);
+      notificar.exito('Horario laboral desactivado');
       void queryClient.invalidateQueries({ queryKey: ['horarios-laborales', sede] });
     },
   });

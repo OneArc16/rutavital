@@ -4,6 +4,7 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { Alert, Button, Select } from '../components/ui';
 import { api, session } from '../lib/api';
 import { fechaHora } from '../lib/formato';
+import { notificar } from '../lib/notificar';
 
 const TIPOS = { autorizacion: 'Autorización', orden: 'Orden médica', carne: 'Carné', otro: 'Otro' } as const;
 type TipoSoporte = keyof typeof TIPOS;
@@ -42,7 +43,8 @@ export function Soportes({ admisionId, puedeSubir }: { admisionId: string; puede
       datos.append('archivo', f);
       return api.post<Soporte>(`/admisiones/${admisionId}/soportes`, datos);
     },
-    onSuccess: () => {
+    onSuccess: (s) => {
+      notificar.exito('Soporte adjuntado', s.nombreOriginal);
       setArchivo(null);
       if (entrada.current) entrada.current.value = '';
       void queryClient.invalidateQueries({ queryKey: clave });

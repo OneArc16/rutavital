@@ -5,6 +5,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { Alert, Button, Field } from '../components/ui';
 import { api } from '../lib/api';
 import { clavePaciente, type Paciente } from './paciente';
+import { notificar } from '../lib/notificar';
 
 type Campo = 'nombre' | 'parentesco' | 'telefono' | 'documento';
 const VACIO: Record<Campo, string> = { nombre: '', parentesco: '', telefono: '', documento: '' };
@@ -30,6 +31,7 @@ export function Acompanantes({ paciente: p, puedeEditar }: { paciente: Paciente;
     mutationFn: (datos: object) => api.post<Paciente>(`/pacientes/${p.id}/acompanantes`, datos),
     onSuccess: (actualizado) => {
       guardarFicha(actualizado);
+      notificar.exito('Acompañante agregado', v.nombre.trim());
       setV(VACIO);
       setAgregando(false);
     },
@@ -38,6 +40,7 @@ export function Acompanantes({ paciente: p, puedeEditar }: { paciente: Paciente;
     mutationFn: (acompananteId: string) => api.patch<Paciente>(`/pacientes/${p.id}/acompanantes/${acompananteId}/desactivar`),
     onSuccess: (actualizado) => {
       guardarFicha(actualizado);
+      notificar.exito('Acompañante desactivado');
       setConfirmando(undefined);
     },
   });

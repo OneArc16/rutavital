@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CursoVida, EstadoAdmision, TipoAtencion } from '@rutavital/shared';
+import { nombreCompleto, type CursoVida, type EstadoAdmision, type TipoAtencion } from '@rutavital/shared';
 import { useNavigate } from 'react-router';
 import { api, session } from '../lib/api';
+import { notificar } from '../lib/notificar';
 
 export interface Admision {
   id: string;
@@ -58,10 +59,13 @@ export function useRegistrarAdmision() {
     mutationFn: (pacienteId: string) => api.post<Admision>('/admisiones', { pacienteId }),
     onSuccess: (a) => {
       queryClient.setQueryData(claveAdmision(a.id), a);
+      notificar.exito('Admisión registrada', nombreCompleto(a.paciente));
       navigate(`/admisiones/${a.id}`);
     },
   });
 }
+
+const CONFIRMACION = { activar: 'Admisión activada', anular: 'Admisión anulada', 'no-asistio': 'Inasistencia registrada' } as const;
 
 /** Activation, cancellation and no-show all answer the updated admission. */
 export function useAccionAdmision(id: string, accion: 'activar' | 'anular' | 'no-asistio') {
@@ -71,6 +75,7 @@ export function useAccionAdmision(id: string, accion: 'activar' | 'anular' | 'no
     onSuccess: (a) => {
       queryClient.setQueryData(claveAdmision(id), a);
       void queryClient.invalidateQueries({ queryKey: ['agenda'] });
+      notificar.exito(CONFIRMACION[accion], nombreCompleto(a.paciente));
     },
   });
 }
