@@ -1,15 +1,14 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { hoyEnBogota, type TipoAtencion } from '@rutavital/shared';
 import { AdmisionesService, MENSAJES_ADMISION, type Actor } from '../admisiones/admisiones.service.js';
-import { ProfesionalesService } from '../admisiones/profesionales.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { HorariosService } from './horarios.service.js';
 
 export const MENSAJES_CITA_API = {
   noEncontrada: 'Cita no encontrada.',
-  cupoNoDisponible: 'Ese horario no es un cupo disponible del profesional.',
+  cupoNoEncontrado: 'Cupo no encontrado.',
+  cupoInactivo: 'Ese cupo ya no está disponible.',
   cupoTomado: 'Ese cupo ya está asignado.',
   pacienteOcupado: 'El paciente ya tiene una cita a esa hora.',
   estado: 'La cita no está en un estado que permita esta acción.',
@@ -40,8 +39,7 @@ function rangoDelDia(dia: string) {
 
 export interface AsignarCita {
   pacienteId: string;
-  profesionalId: string;
-  inicio: string;
+  cupoId: string;
   tipoAtencion?: TipoAtencion;
   nota?: string;
 }
@@ -55,23 +53,18 @@ export interface AsignarCita {
 export class CitasService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly horarios: HorariosService,
-    private readonly profesionales: ProfesionalesService,
     private readonly admisiones: AdmisionesService,
     private readonly audit: AuditService,
   ) {}
 
+  /** Citas S9: an appointment takes a stored slot of the active sede that is active and has not started. */
   async asignar(dto: AsignarCita, actor: Actor) {
-    if (!(await this.profesionales.atiendeEn(dto.profesionalId, actor.sedeId))) throw new BadRequestException(MENSAJES_ADMISION.profesionalAjeno);
     if (!(await this.prisma.paciente.findUnique({ where: { id: dto.pacienteId }, select: { id: true } }))) {
       throw new NotFoundException(MENSAJES_ADMISION.pacienteNoEncontrado);
     }
-    // The time must be one of the professional's slots in this sede (schedule, not blocked, future).
-    const inicio = new Date(dto.inicio);
-    const dia = hoyEnBogota(inicio);
-    const cupo = (await this.horarios.cupos(dto.profesionalId, dia, dia, actor)).find((c) => c.inicio.getTime() === inicio.getTime());
-    if (!cupo) throw new BadRequestException(MENSAJES_CITA_API.cupoNoDisponible);
-    if (!cupo.libre) throw new ConflictException(MENSAJES_CITA_API.cupoTomado);
+    const cupo = await this.prisma.withSede(actor.sedeId, (tx) => tx.cupo.findUnique({ where: { id: dto.cupoId } }));
+    if (!cupo) throw new NotFoundException(MENSAJES_CITA_API.cupoNoEncontrado);
+    if (!cupo.activo || cupo.inicio <= new Date()) throw new ConflictException(MENSAJES_CITA_API.cupoInactivo);
 
     let cita: CitaCompleta;
     try {
@@ -80,7 +73,8 @@ export class CitasService {
           data: {
             sedeId: actor.sedeId,
             pacienteId: dto.pacienteId,
-            profesionalId: dto.profesionalId,
+            cupoId: cupo.id,
+            profesionalId: cupo.profesionalId,
             inicio: cupo.inicio,
             fin: cupo.fin,
             tipoAtencion: dto.tipoAtencion ?? null,
@@ -101,7 +95,7 @@ export class CitasService {
       throw error;
     }
     const vista = vistaCita(cita);
-    await this.registrar('crear', cita.id, actor, { despues: { pacienteId: dto.pacienteId, profesionalId: dto.profesionalId, inicio: cupo.inicio } });
+    await this.registrar('crear', cita.id, actor, { despues: { pacienteId: dto.pacienteId, cupoId: cupo.id, profesionalId: cupo.profesionalId, inicio: cupo.inicio } });
     return vista;
   }
 

@@ -23,19 +23,21 @@ model Institucion {
 }
 
 model Sede {
-  id                     String               @id @default(uuid(7)) @db.Uuid
-  institucionId          String               @map("institucion_id") @db.Uuid
+  id                     String             @id @default(uuid(7)) @db.Uuid
+  institucionId          String             @map("institucion_id") @db.Uuid
   nombre                 String
-  codigoHabilitacionReps String               @unique @map("codigo_habilitacion_reps")
-  municipioDivipola      String               @map("municipio_divipola") @db.Char(5)
-  municipio              CatalogoDivipola     @relation(fields: [municipioDivipola], references: [codigo])
-  activa                 Boolean              @default(true)
-  creadoEn               DateTime             @default(now()) @map("creado_en") @db.Timestamptz
-  actualizadoEn          DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz
-  institucion            Institucion          @relation(fields: [institucionId], references: [id])
+  codigoHabilitacionReps String             @unique @map("codigo_habilitacion_reps")
+  municipioDivipola      String             @map("municipio_divipola") @db.Char(5)
+  municipio              CatalogoDivipola   @relation(fields: [municipioDivipola], references: [codigo])
+  activa                 Boolean            @default(true)
+  creadoEn               DateTime           @default(now()) @map("creado_en") @db.Timestamptz
+  actualizadoEn          DateTime           @updatedAt @map("actualizado_en") @db.Timestamptz
+  institucion            Institucion        @relation(fields: [institucionId], references: [id])
   asignaciones           UsuarioRolSede[]
   admisiones             Admision[]
-  horarios               HorarioProfesional[]
+  horarios               HorarioLaboral[]
+  generaciones           AgendaGeneracion[]
+  cupos                  Cupo[]
   citas                  Cita[]
   contratos              ContratoSede[]
 
@@ -413,17 +415,18 @@ enum Profesion {
 
 /// Health professional data of a user: required to be assigned attentions and to sign (plan).
 model Profesional {
-  id             String               @id @default(uuid(7)) @db.Uuid
-  usuarioId      String               @unique @map("usuario_id") @db.Uuid
-  registroRethus String               @unique @map("registro_rethus")
+  id             String           @id @default(uuid(7)) @db.Uuid
+  usuarioId      String           @unique @map("usuario_id") @db.Uuid
+  registroRethus String           @unique @map("registro_rethus")
   profesion      Profesion
   especialidad   String?
-  activo         Boolean              @default(true)
-  creadoEn       DateTime             @default(now()) @map("creado_en") @db.Timestamptz
-  actualizadoEn  DateTime             @updatedAt @map("actualizado_en") @db.Timestamptz
-  usuario        Usuario              @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  activo         Boolean          @default(true)
+  creadoEn       DateTime         @default(now()) @map("creado_en") @db.Timestamptz
+  actualizadoEn  DateTime         @updatedAt @map("actualizado_en") @db.Timestamptz
+  usuario        Usuario          @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
   admisiones     Admision[]
-  horarios       HorarioProfesional[]
+  horarios       HorarioLaboral[]
+  cupos          Cupo[]
   bloqueos       BloqueoAgenda[]
   citas          Cita[]
 
@@ -902,28 +905,74 @@ model LoteRegistro {
   @@map("lote_registro")
 }
 
-/// Citas S2: when a professional attends in a sede. Hours are Bogotá local time "HH:MM".
-model HorarioProfesional {
-  id              String      @id @default(uuid(7)) @db.Uuid
-  profesionalId   String      @map("profesional_id") @db.Uuid
-  sedeId          String      @map("sede_id") @db.Uuid
-  /// ISO weekday: 1 = Monday … 7 = Sunday.
-  diaSemana       Int         @map("dia_semana") @db.SmallInt
-  horaInicio      String      @map("hora_inicio") @db.Char(5)
-  horaFin         String      @map("hora_fin") @db.Char(5)
-  duracionMinutos Int         @map("duracion_minutos") @db.SmallInt
-  vigenteDesde    DateTime    @map("vigente_desde") @db.Date
-  vigenteHasta    DateTime?   @map("vigente_hasta") @db.Date
-  activo          Boolean     @default(true)
-  creadoPorId     String      @map("creado_por_id") @db.Uuid
-  creadoEn        DateTime    @default(now()) @map("creado_en") @db.Timestamptz
-  actualizadoEn   DateTime    @updatedAt @map("actualizado_en") @db.Timestamptz
-  profesional     Profesional @relation(fields: [profesionalId], references: [id], onDelete: Restrict)
-  sede            Sede        @relation(fields: [sedeId], references: [id], onDelete: Restrict)
+/// Citas S7: a weekly work schedule of a sede: sede-wide (profesionalId null: every professional
+/// without a particular one) or particular to one professional there. Active until edited or deactivated.
+model HorarioLaboral {
+  id            String          @id @default(uuid(7)) @db.Uuid
+  sedeId        String          @map("sede_id") @db.Uuid
+  profesionalId String?         @map("profesional_id") @db.Uuid
+  nombre        String
+  activo        Boolean         @default(true)
+  creadoPorId   String          @map("creado_por_id") @db.Uuid
+  creadoEn      DateTime        @default(now()) @map("creado_en") @db.Timestamptz
+  actualizadoEn DateTime        @updatedAt @map("actualizado_en") @db.Timestamptz
+  sede          Sede            @relation(fields: [sedeId], references: [id], onDelete: Restrict)
+  profesional   Profesional?    @relation(fields: [profesionalId], references: [id], onDelete: Restrict)
+  bloques       HorarioBloque[]
 
-  @@index([profesionalId, diaSemana])
   @@index([sedeId])
-  @@map("horario_profesional")
+  @@map("horario_laboral")
+}
+
+/// Citas S7: a time block of a weekday ("HH:MM", Bogotá). ISO weekday: 1 = Monday … 7 = Sunday.
+model HorarioBloque {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  horarioId  String         @map("horario_id") @db.Uuid
+  diaSemana  Int            @map("dia_semana") @db.SmallInt
+  horaInicio String         @map("hora_inicio") @db.Char(5)
+  horaFin    String         @map("hora_fin") @db.Char(5)
+  horario    HorarioLaboral @relation(fields: [horarioId], references: [id], onDelete: Cascade)
+
+  @@index([horarioId])
+  @@map("horario_bloque")
+}
+
+/// Citas S8: one run of "Generar agenda" (dates, slot length, how many slots it created).
+model AgendaGeneracion {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  sedeId          String   @map("sede_id") @db.Uuid
+  desde           DateTime @db.Date
+  hasta           DateTime @db.Date
+  duracionMinutos Int      @map("duracion_minutos") @db.SmallInt
+  profesionales   Int
+  cupos           Int
+  creadoPorId     String   @map("creado_por_id") @db.Uuid
+  creadoEn        DateTime @default(now()) @map("creado_en") @db.Timestamptz
+  sede            Sede     @relation(fields: [sedeId], references: [id], onDelete: Restrict)
+  cuposCreados    Cupo[]
+
+  @@index([sedeId, creadoEn])
+  @@map("agenda_generacion")
+}
+
+/// Citas S8, S9: a stored slot of a professional in a sede, created by a generation.
+model Cupo {
+  id            String            @id @default(uuid(7)) @db.Uuid
+  sedeId        String            @map("sede_id") @db.Uuid
+  profesionalId String            @map("profesional_id") @db.Uuid
+  inicio        DateTime          @db.Timestamptz
+  fin           DateTime          @db.Timestamptz
+  activo        Boolean           @default(true)
+  generacionId  String?           @map("generacion_id") @db.Uuid
+  creadoEn      DateTime          @default(now()) @map("creado_en") @db.Timestamptz
+  sede          Sede              @relation(fields: [sedeId], references: [id], onDelete: Restrict)
+  profesional   Profesional       @relation(fields: [profesionalId], references: [id], onDelete: Restrict)
+  generacion    AgendaGeneracion? @relation(fields: [generacionId], references: [id], onDelete: Restrict)
+  citas         Cita[]
+
+  @@index([profesionalId, inicio])
+  @@index([sedeId, inicio])
+  @@map("cupo")
 }
 
 /// Citas S2: a professional does not attend between two instants (vacation, meeting).
@@ -963,6 +1012,8 @@ model Cita {
   tipoAtencion      TipoAtencion? @map("tipo_atencion")
   nota              String?
   motivoCancelacion String?       @map("motivo_cancelacion")
+  /// The stored slot it takes (S9); null for appointments created before stored slots.
+  cupoId            String?       @map("cupo_id") @db.Uuid
   /// The admission opened when the patient arrived (S5).
   admisionId        String?       @unique @map("admision_id") @db.Uuid
   asignadaPorId     String        @map("asignada_por_id") @db.Uuid
@@ -972,6 +1023,7 @@ model Cita {
   paciente          Paciente      @relation(fields: [pacienteId], references: [id], onDelete: Restrict)
   profesional       Profesional   @relation(fields: [profesionalId], references: [id], onDelete: Restrict)
   admision          Admision?     @relation(fields: [admisionId], references: [id], onDelete: Restrict)
+  cupo              Cupo?         @relation(fields: [cupoId], references: [id], onDelete: Restrict)
 
   @@index([profesionalId, inicio])
   @@index([pacienteId, inicio])

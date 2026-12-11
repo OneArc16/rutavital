@@ -10,6 +10,9 @@ export const MENSAJES_CITA = {
   bloqueoRango: 'El bloqueo debe terminar después de empezar.',
   rangoInvertido: 'La fecha final es anterior a la inicial.',
   rangoLargo: 'Consulte como máximo 31 días.',
+  bloquesSolapados: 'Los bloques del mismo día no pueden cruzarse.',
+  sinBloques: 'Agregue al menos un bloque de atención.',
+  generacionLarga: 'Genere como máximo 92 días a la vez.',
 } as const;
 
 const HORA = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
@@ -42,6 +45,52 @@ export const horarioSchema = z
       ctx.addIssue({ code: 'custom', path: ['vigenteHasta'], message: MENSAJES_CITA.vigencia });
     }
   });
+
+/** Citas S7: a time block of a weekday in a work schedule. */
+export const bloqueHorarioSchema = z
+  .object({
+    /** ISO weekday: 1 = Monday … 7 = Sunday. */
+    diaSemana: z.number().int().min(1).max(7),
+    horaInicio: hora,
+    horaFin: hora,
+  })
+  .refine((b) => !HORA.test(b.horaInicio) || !HORA.test(b.horaFin) || b.horaFin > b.horaInicio, { path: ['horaFin'], message: MENSAJES_CITA.horaFinal });
+
+/** Blocks of the same weekday must not overlap. */
+function sinSolapes(h: { bloques: { diaSemana: number; horaInicio: string; horaFin: string }[] }, ctx: z.RefinementCtx) {
+  h.bloques.forEach((b, i) => {
+    const cruza = h.bloques.some((o, j) => j !== i && o.diaSemana === b.diaSemana && o.horaInicio < b.horaFin && b.horaInicio < o.horaFin);
+    if (cruza) ctx.addIssue({ code: 'custom', path: ['bloques', i, 'horaInicio'], message: MENSAJES_CITA.bloquesSolapados });
+  });
+}
+
+const horarioLaboralBase = z.object({
+  nombre: z.string().trim().min(3).max(100),
+  bloques: z.array(bloqueHorarioSchema).min(1, MENSAJES_CITA.sinBloques).max(70),
+});
+
+/** Citas S7: a sede work schedule (sede-wide when profesionalId is absent) with its weekday blocks. */
+export const horarioLaboralSchema = horarioLaboralBase.extend({ profesionalId: z.uuid().optional() }).superRefine(sinSolapes);
+
+/** Editing keeps the scope; only the name and the blocks change. */
+export const editarHorarioLaboralSchema = horarioLaboralBase.superRefine(sinSolapes);
+
+const MAX_DIAS_GENERACION = 92;
+
+/** Citas S8: "Generar agenda" for a date range (Bogotá calendar days) and slot length. */
+export const generarAgendaSchema = z
+  .object({
+    desde: fecha,
+    hasta: fecha,
+    duracionMinutos: z.number().int().min(5).max(120),
+    /** None: every professional of the sede. */
+    profesionalIds: z.array(z.uuid()).max(200).optional(),
+  })
+  .refine((g) => g.hasta >= g.desde, { path: ['hasta'], message: MENSAJES_CITA.rangoInvertido })
+  .refine((g) => (Date.parse(g.hasta) - Date.parse(g.desde)) / 86_400_000 < MAX_DIAS_GENERACION, { path: ['hasta'], message: MENSAJES_CITA.generacionLarga });
+
+export type HorarioLaboral = z.infer<typeof horarioLaboralSchema>;
+export type GenerarAgenda = z.infer<typeof generarAgendaSchema>;
 
 /** Citas S2: the professional does not attend between two instants. */
 export const bloqueoSchema = z

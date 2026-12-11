@@ -128,44 +128,71 @@ describe('appointments tables (citas T1: S2, S4)', () => {
     });
   });
 
-  describe('professional schedules', () => {
-    const horario = (dia: number, desde: string, hasta: string, sedeId = sedeA) =>
-      ctx.prisma.horarioProfesional.create({
+  describe('work schedules (S7)', () => {
+    const horario = (sedeId: string, profesional: string | null) =>
+      ctx.prisma.horarioLaboral.create({
         data: {
-          profesionalId: otroProfesionalId,
           sedeId,
-          diaSemana: dia,
-          horaInicio: desde,
-          horaFin: hasta,
-          duracionMinutos: 20,
-          vigenteDesde: new Date('2027-01-01T00:00:00Z'),
+          profesionalId: profesional,
+          nombre: 'Horario laboral',
           creadoPorId: usuarioId,
+          bloques: { create: [{ diaSemana: 1, horaInicio: '07:00', horaFin: '12:00' }] },
         },
       });
 
-    it('rejects overlapping schedules of a professional on the same weekday, in any sede', async () => {
-      await horario(1, '08:00', '12:00');
-      await expect(horario(1, '11:00', '14:00', sedeB)).rejects.toThrow(/horario_superpuesto/);
-      await expect(horario(1, '12:00', '14:00')).resolves.toBeDefined();
-      await expect(horario(2, '08:00', '12:00')).resolves.toBeDefined();
+    it('one active sede-wide schedule per sede, and one particular per professional and sede', async () => {
+      const sede = await createSede(ctx.prisma);
+      const a = await horario(sede, null);
+      await expect(horario(sede, null)).rejects.toThrow();
+      await ctx.prisma.horarioLaboral.update({ where: { id: a.id }, data: { activo: false } });
+      await expect(horario(sede, null)).resolves.toBeDefined();
+
+      await horario(sede, profesionalId);
+      await expect(horario(sede, profesionalId)).rejects.toThrow();
+      await expect(horario(await createSede(ctx.prisma), profesionalId)).resolves.toBeDefined();
     });
 
-    it('rejects an end before the start and slot lengths outside 5 to 120 minutes', async () => {
-      await expect(horario(3, '12:00', '08:00')).rejects.toThrow();
-      await expect(
-        ctx.prisma.horarioProfesional.create({
-          data: {
-            profesionalId: otroProfesionalId,
-            sedeId: sedeA,
-            diaSemana: 4,
-            horaInicio: '08:00',
-            horaFin: '12:00',
-            duracionMinutos: 3,
-            vigenteDesde: new Date('2027-01-01T00:00:00Z'),
-            creadoPorId: usuarioId,
-          },
+    it('rejects blocks with an invalid weekday or an end before the start', async () => {
+      const h = await horario(await createSede(ctx.prisma), null);
+      await expect(ctx.prisma.horarioBloque.create({ data: { horarioId: h.id, diaSemana: 8, horaInicio: '07:00', horaFin: '08:00' } })).rejects.toThrow();
+      await expect(ctx.prisma.horarioBloque.create({ data: { horarioId: h.id, diaSemana: 2, horaInicio: '09:00', horaFin: '08:00' } })).rejects.toThrow();
+    });
+  });
+
+  describe('stored slots (S8, S9)', () => {
+    const cupo = (sedeId: string, desde: string, hasta: string, prof = otroProfesionalId) =>
+      ctx.prisma.withSede(sedeId, (tx) => tx.cupo.create({ data: { sedeId, profesionalId: prof, inicio: en('2027-04-05', desde), fin: en('2027-04-05', hasta) } }));
+
+    it("never overlaps a professional's active slots, in any sede; generation skips the overlapping ones", async () => {
+      await cupo(sedeA, '08:00', '08:20');
+      await expect(cupo(sedeB, '08:10', '08:30')).rejects.toThrow(/cupo_profesional_sin_solape/);
+      const { count } = await ctx.prisma.withSede(sedeA, (tx) =>
+        tx.cupo.createMany({
+          data: [
+            { sedeId: sedeA, profesionalId: otroProfesionalId, inicio: en('2027-04-05', '08:00'), fin: en('2027-04-05', '08:20') },
+            { sedeId: sedeA, profesionalId: otroProfesionalId, inicio: en('2027-04-05', '08:20'), fin: en('2027-04-05', '08:40') },
+          ],
+          skipDuplicates: true,
         }),
-      ).rejects.toThrow();
+      );
+      expect(count).toBe(1);
+    });
+
+    it('slots are per sede (RLS)', async () => {
+      const c = await cupo(sedeA, '09:00', '09:20');
+      expect(await ctx.prisma.withSede(sedeB, (tx) => tx.cupo.count({ where: { id: c.id } }))).toBe(0);
+    });
+
+    it('one active appointment per slot', async () => {
+      const c = await cupo(sedeA, '10:00', '10:20');
+      const crear = async () =>
+        ctx.prisma.withSede(sedeA, async (tx) =>
+          tx.cita.create({
+            data: { sedeId: sedeA, cupoId: c.id, pacienteId: await paciente(), profesionalId: otroProfesionalId, inicio: c.inicio, fin: c.fin, asignadaPorId: usuarioId },
+          }),
+        );
+      await crear();
+      await expect(crear()).rejects.toThrow();
     });
   });
 });

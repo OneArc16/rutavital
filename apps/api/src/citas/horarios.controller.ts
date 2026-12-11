@@ -1,5 +1,15 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
-import { bloqueoSchema, esFechaValida, horarioSchema, MENSAJES_CITA, type Bloqueo, type Horario } from '@rutavital/shared';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from '@nestjs/common';
+import {
+  bloqueoSchema,
+  editarHorarioLaboralSchema,
+  esFechaValida,
+  generarAgendaSchema,
+  horarioLaboralSchema,
+  MENSAJES_CITA,
+  type Bloqueo,
+  type GenerarAgenda,
+  type HorarioLaboral,
+} from '@rutavital/shared';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { RequireAnyPermission, RequirePermissions } from '../access/permissions.guard.js';
@@ -17,31 +27,54 @@ const cuposSchema = z
   .refine((q) => q.hasta >= q.desde, { path: ['hasta'], message: MENSAJES_CITA.rangoInvertido })
   .refine((q) => (Date.parse(q.hasta) - Date.parse(q.desde)) / 86_400_000 < MAX_DIAS, { path: ['hasta'], message: MENSAJES_CITA.rangoLargo });
 
-/** Citas S2: administrators configure schedules and blocks; admissions read them to assign appointments. */
+/** Citas S7-S9: administrators configure work schedules, blocks and generate agendas; admissions read them. */
 @Controller()
 export class HorariosController {
   constructor(private readonly horarios: HorariosService) {}
 
   @RequireAnyPermission('agenda.configurar', 'cita.gestionar')
-  @Get('profesionales/:id/horarios')
-  listar(@Param('id', ParseUUIDPipe) id: string) {
-    return this.horarios.listar(id);
+  @Get('horarios-laborales')
+  listar(@CurrentAuth() auth: AuthContext, @Req() req: Request) {
+    return this.horarios.listar(actor(auth, req));
   }
 
   @RequirePermissions('agenda.configurar')
-  @Post('profesionales/:id/horarios')
-  crear(@Param('id', ParseUUIDPipe) id: string, @Body({ schema: horarioSchema }) dto: Horario, @CurrentAuth() auth: AuthContext, @Req() req: Request) {
-    return this.horarios.crear(id, dto, actor(auth, req));
+  @Post('horarios-laborales')
+  crear(@Body({ schema: horarioLaboralSchema }) dto: HorarioLaboral, @CurrentAuth() auth: AuthContext, @Req() req: Request) {
+    return this.horarios.crear(dto, actor(auth, req));
   }
 
   @RequirePermissions('agenda.configurar')
-  @Patch('horarios/:id/desactivar')
+  @Put('horarios-laborales/:id')
+  editar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body({ schema: editarHorarioLaboralSchema }) dto: z.infer<typeof editarHorarioLaboralSchema>,
+    @CurrentAuth() auth: AuthContext,
+    @Req() req: Request,
+  ) {
+    return this.horarios.editar(id, dto, actor(auth, req));
+  }
+
+  @RequirePermissions('agenda.configurar')
+  @Patch('horarios-laborales/:id/desactivar')
   @HttpCode(200)
   desactivar(@Param('id', ParseUUIDPipe) id: string, @CurrentAuth() auth: AuthContext, @Req() req: Request) {
     return this.horarios.desactivar(id, actor(auth, req));
   }
 
-  /** Citas S3: slots to assign appointments (computed, never stored). */
+  @RequirePermissions('agenda.configurar')
+  @Post('agendas/generar')
+  generar(@Body({ schema: generarAgendaSchema }) dto: GenerarAgenda, @CurrentAuth() auth: AuthContext, @Req() req: Request) {
+    return this.horarios.generar(dto, actor(auth, req));
+  }
+
+  @RequireAnyPermission('agenda.configurar', 'cita.gestionar')
+  @Get('agendas/generaciones')
+  generaciones(@CurrentAuth() auth: AuthContext, @Req() req: Request) {
+    return this.horarios.generaciones(actor(auth, req));
+  }
+
+  /** Citas S9: stored slots to assign appointments. */
   @RequirePermissions('cita.gestionar')
   @Get('profesionales/:id/cupos')
   cupos(

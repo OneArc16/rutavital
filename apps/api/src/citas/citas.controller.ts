@@ -9,8 +9,7 @@ import { CitasService } from './citas.service.js';
 
 const asignarSchema = z.object({
   pacienteId: z.uuid(),
-  profesionalId: z.uuid(),
-  inicio: z.iso.datetime({ offset: true }),
+  cupoId: z.uuid(),
   tipoAtencion: z.enum(TIPOS_ATENCION).optional(),
   nota: z.string().trim().min(1).max(300).optional(),
 });

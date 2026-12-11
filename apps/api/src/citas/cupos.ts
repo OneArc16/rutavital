@@ -4,19 +4,10 @@ import { minutosDelDia } from '@rutavital/shared';
 const DESFASE_BOGOTA_MIN = 5 * 60;
 const DIA_MS = 24 * 60 * 60 * 1000;
 
-export interface HorarioCupos {
+export interface BloqueHorario {
   diaSemana: number;
   horaInicio: string;
   horaFin: string;
-  duracionMinutos: number;
-  vigenteDesde: string;
-  vigenteHasta: string | null;
-}
-
-export interface Cupo {
-  inicio: Date;
-  fin: Date;
-  libre: boolean;
 }
 
 /** Calendar days from `desde` to `hasta` (inclusive), as YYYY-MM-DD. */
@@ -35,33 +26,33 @@ const diaSemana = (dia: string) => new Date(`${dia}T00:00:00Z`).getUTCDay() || 7
 const instante = (dia: string, minutos: number) => new Date(Date.parse(`${dia}T00:00:00Z`) + (minutos + DESFASE_BOGOTA_MIN) * 60_000);
 
 /**
- * Citas S3: slots of a professional between two days, from the schedules in force,
- * minus blocks, marking those with an active appointment; only slots that have
- * not started yet. Slots are computed, never stored.
+ * Citas S8: the slots "Generar agenda" creates for one professional — each block of
+ * the work schedule split into slots of the chosen length, minus blocks ("bloqueos")
+ * and slots that already started. Existing or overlapping slots are skipped by the
+ * database on insert.
  */
-export function generarCupos(p: {
-  horarios: HorarioCupos[];
-  bloqueos: { desde: Date; hasta: Date }[];
-  /** Active appointments of the professional: a slot is taken if it overlaps any of them. */
-  ocupados: { inicio: Date; fin: Date }[];
+export function generarIntervalos(p: {
+  bloques: BloqueHorario[];
+  duracionMinutos: number;
   desde: string;
   hasta: string;
+  bloqueos: { desde: Date; hasta: Date }[];
   ahora: Date;
-}): Cupo[] {
-  const cupos: Cupo[] = [];
+}): { inicio: Date; fin: Date }[] {
+  const out: { inicio: Date; fin: Date }[] = [];
   for (const dia of dias(p.desde, p.hasta)) {
     const semana = diaSemana(dia);
-    for (const h of p.horarios) {
-      if (h.diaSemana !== semana || dia < h.vigenteDesde || (h.vigenteHasta && dia > h.vigenteHasta)) continue;
-      const fin = minutosDelDia(h.horaFin);
-      for (let m = minutosDelDia(h.horaInicio); m + h.duracionMinutos <= fin; m += h.duracionMinutos) {
+    for (const b of p.bloques) {
+      if (b.diaSemana !== semana) continue;
+      const fin = minutosDelDia(b.horaFin);
+      for (let m = minutosDelDia(b.horaInicio); m + p.duracionMinutos <= fin; m += p.duracionMinutos) {
         const inicio = instante(dia, m);
-        const termina = instante(dia, m + h.duracionMinutos);
+        const termina = instante(dia, m + p.duracionMinutos);
         if (inicio <= p.ahora) continue;
-        if (p.bloqueos.some((b) => b.desde < termina && inicio < b.hasta)) continue;
-        cupos.push({ inicio, fin: termina, libre: !p.ocupados.some((o) => o.inicio < termina && inicio < o.fin) });
+        if (p.bloqueos.some((x) => x.desde < termina && inicio < x.hasta)) continue;
+        out.push({ inicio, fin: termina });
       }
     }
   }
-  return cupos.sort((a, b) => a.inicio.getTime() - b.inicio.getTime());
+  return out.sort((a, b) => a.inicio.getTime() - b.inicio.getTime());
 }
