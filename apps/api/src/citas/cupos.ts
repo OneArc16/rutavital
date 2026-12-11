@@ -42,12 +42,12 @@ const instante = (dia: string, minutos: number) => new Date(Date.parse(`${dia}T0
 export function generarCupos(p: {
   horarios: HorarioCupos[];
   bloqueos: { desde: Date; hasta: Date }[];
-  ocupados: Date[];
+  /** Active appointments of the professional: a slot is taken if it overlaps any of them. */
+  ocupados: { inicio: Date; fin: Date }[];
   desde: string;
   hasta: string;
   ahora: Date;
 }): Cupo[] {
-  const ocupados = new Set(p.ocupados.map((d) => d.getTime()));
   const cupos: Cupo[] = [];
   for (const dia of dias(p.desde, p.hasta)) {
     const semana = diaSemana(dia);
@@ -59,7 +59,7 @@ export function generarCupos(p: {
         const termina = instante(dia, m + h.duracionMinutos);
         if (inicio <= p.ahora) continue;
         if (p.bloqueos.some((b) => b.desde < termina && inicio < b.hasta)) continue;
-        cupos.push({ inicio, fin: termina, libre: !ocupados.has(inicio.getTime()) });
+        cupos.push({ inicio, fin: termina, libre: !p.ocupados.some((o) => o.inicio < termina && inicio < o.fin) });
       }
     }
   }

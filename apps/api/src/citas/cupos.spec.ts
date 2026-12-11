@@ -40,8 +40,15 @@ describe('slots (citas T3: S3)', () => {
     expect(cupos.map((c) => c.inicio.toISOString())).toEqual(['2027-03-01T13:40:00.000Z']);
   });
 
+  it('marks slots that overlap an active appointment as taken, whatever its start', () => {
+    // An appointment 08:10–08:30 (made with another slot length) takes the 08:00 and 08:20 slots.
+    const ocupados = [{ inicio: new Date('2027-03-01T13:10:00Z'), fin: new Date('2027-03-01T13:30:00Z') }];
+    const cupos = generarCupos({ horarios: [horario], bloqueos: [], ocupados, desde: lunes, hasta: lunes, ahora });
+    expect(cupos.map((c) => c.libre)).toEqual([false, false, true]);
+  });
+
   it('marks slots with an active appointment as taken', () => {
-    const ocupados = [new Date('2027-03-01T13:20:00Z')];
+    const ocupados = [{ inicio: new Date('2027-03-01T13:20:00Z'), fin: new Date('2027-03-01T13:40:00Z') }];
     const cupos = generarCupos({ horarios: [horario], bloqueos: [], ocupados, desde: lunes, hasta: lunes, ahora });
     expect(cupos.map((c) => c.libre)).toEqual([true, false, true]);
   });

@@ -111,6 +111,36 @@ describe('appointments (citas T4: S4, S5)', () => {
       expect(res.body.message).toBe('El paciente ya tiene una cita a esa hora.');
     });
 
+    it('never double-books a professional when the slot length changes (overlapping times)', async () => {
+      const m = await createUser(ctx.prisma);
+      await grantRole(ctx.prisma, m.id, 'medico', sedeId);
+      const prof = (await ctx.prisma.profesional.create({ data: { usuarioId: m.id, registroRethus: `CK${m.id.slice(-10)}`, profesion: 'medicina' } })).id;
+      const base = { diaSemana: 1, horaInicio: '08:00', horaFin: '12:00', vigenteDesde: hoyEnBogota() };
+      const { body: veinte } = await http().post(`/profesionales/${prof}/horarios`).set(admin).send({ ...base, duracionMinutos: 20 });
+      expect((await asignar({ pacienteId: (await paciente()).id, profesionalId: prof, inicio: slot('08:20') })).status).toBe(201);
+
+      await http().patch(`/horarios/${veinte.id as string}/desactivar`).set(admin);
+      await http().post(`/profesionales/${prof}/horarios`).set(admin).send({ ...base, duracionMinutos: 30 });
+      const cupos = await http().get(`/profesionales/${prof}/cupos?desde=${lunes}&hasta=${lunes}`).set(clerk);
+      expect(cupos.body.slice(0, 2).map((c: { libre: boolean }) => c.libre)).toEqual([false, false]);
+
+      const res = await asignar({ pacienteId: (await paciente()).id, profesionalId: prof, inicio: slot('08:00') });
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe('Ese cupo ya está asignado.');
+    });
+
+    it('the database refuses overlapping appointments of a professional even outside the service', async () => {
+      const p1 = await paciente();
+      const p2 = await paciente();
+      const crear = (pacienteId: string, desde: string, hasta: string) =>
+        ctx.prisma.withSede(sedeId, (tx) =>
+          tx.cita.create({ data: { sedeId, pacienteId, profesionalId, inicio: new Date(slot(desde)), fin: new Date(slot(hasta)), asignadaPorId: pacienteId } }),
+        );
+      // Outside the schedule (it ends at 12:00), so no other test uses these times.
+      await crear(p1.id, '13:10', '13:30');
+      await expect(crear(p2.id, '13:20', '13:40')).rejects.toThrow(/cita_profesional_sin_solape/);
+    });
+
     it('needs cita.gestionar', async () => {
       const m = await createUser(ctx.prisma);
       await grantRole(ctx.prisma, m.id, 'medico', sedeId);

@@ -96,6 +96,8 @@ export class CitasService {
         const detalle = `${error.message} ${JSON.stringify(error.meta ?? {})}`;
         throw new ConflictException(detalle.includes('paciente') ? MENSAJES_CITA_API.pacienteOcupado : MENSAJES_CITA_API.cupoTomado);
       }
+      // Overlapping times of the professional (exclusion constraint), e.g. after a slot length change.
+      if (error instanceof Error && error.message.includes('cita_profesional_sin_solape')) throw new ConflictException(MENSAJES_CITA_API.cupoTomado);
       throw error;
     }
     const vista = vistaCita(cita);

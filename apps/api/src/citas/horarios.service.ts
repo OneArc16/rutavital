@@ -87,12 +87,13 @@ export class HorariosService {
       }),
       this.prisma.withSede(actor.sedeId, (tx) =>
         tx.cita.findMany({
-          where: { profesionalId, estado: { in: ['asignada', 'cumplida'] }, inicio: { gte: rangoDesde, lt: rangoHasta } },
-          select: { inicio: true },
+          // Overlapping the range, not only starting in it: an appointment may cross a slot boundary.
+          where: { profesionalId, estado: { in: ['asignada', 'cumplida'] }, inicio: { lt: rangoHasta }, fin: { gt: rangoDesde } },
+          select: { inicio: true, fin: true },
         }),
       ),
     ]);
-    return generarCupos({ horarios: horarios.map(vistaHorario), bloqueos, ocupados: citas.map((c) => c.inicio), desde, hasta, ahora: new Date() });
+    return generarCupos({ horarios: horarios.map(vistaHorario), bloqueos, ocupados: citas, desde, hasta, ahora: new Date() });
   }
 
   listarBloqueos(profesionalId: string) {
