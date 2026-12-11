@@ -51,7 +51,7 @@ describe('appointments (citas T4: S4, S5)', () => {
     await grantRole(ctx.prisma, medico.id, 'medico', sedeId);
     profesionalId = (await ctx.prisma.profesional.create({ data: { usuarioId: medico.id, registroRethus: `CI${medico.id.slice(-10)}`, profesion: 'medicina' } })).id;
     await http().post('/horarios-laborales').set(admin).send({ nombre: 'Sede', bloques: [{ diaSemana: 1, horaInicio: '08:00', horaFin: '12:00' }] });
-    await http().post('/agendas/generar').set(admin).send({ desde: lunes, hasta: lunes, duracionMinutos: 20, profesionalIds: [profesionalId] });
+    await http().post('/agendas/generar').set(admin).send({ modalidad: 'presencial', desde: lunes, hasta: lunes, duracionMinutos: 20, medicos: [{ profesionalId: profesionalId }] });
     const u = await createUser(ctx.prisma);
     await grantRole(ctx.prisma, u.id, 'admisionista', sedeId);
     const { body } = await http().post('/auth/login').send({ usuario: u.usuario, password: u.password });
@@ -116,7 +116,7 @@ describe('appointments (citas T4: S4, S5)', () => {
       const otro = await createUser(ctx.prisma);
       await grantRole(ctx.prisma, otro.id, 'medico', sedeId);
       const otroProf = (await ctx.prisma.profesional.create({ data: { usuarioId: otro.id, registroRethus: `CJ${otro.id.slice(-10)}`, profesion: 'medicina' } })).id;
-      await http().post('/agendas/generar').set(admin).send({ desde: lunes, hasta: lunes, duracionMinutos: 20, profesionalIds: [otroProf] });
+      await http().post('/agendas/generar').set(admin).send({ modalidad: 'presencial', desde: lunes, hasta: lunes, duracionMinutos: 20, medicos: [{ profesionalId: otroProf }] });
       const p = await paciente();
       await asignar({ pacienteId: p.id, cupoId: await cupoDe(profesionalId, '09:00') });
       const res = await asignar({ pacienteId: p.id, cupoId: await cupoDe(otroProf, '09:00') });

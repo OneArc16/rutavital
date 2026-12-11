@@ -12,7 +12,9 @@ export const MENSAJES_CITA = {
   rangoLargo: 'Consulte como máximo 31 días.',
   bloquesSolapados: 'Los bloques del mismo día no pueden cruzarse.',
   sinBloques: 'Agregue al menos un bloque de atención.',
-  generacionLarga: 'Genere como máximo 92 días a la vez.',
+  generacionLarga: 'Genere como máximo 90 días a la vez.',
+  duracion: 'Use múltiplos de 5, entre 5 y 240 minutos.',
+  sinMedicos: 'Agregue al menos un médico.',
 } as const;
 
 const HORA = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
@@ -75,22 +77,53 @@ export const horarioLaboralSchema = horarioLaboralBase.extend({ profesionalId: z
 /** Editing keeps the scope; only the name and the blocks change. */
 export const editarHorarioLaboralSchema = horarioLaboralBase.superRefine(sinSolapes);
 
-const MAX_DIAS_GENERACION = 92;
+const MAX_DIAS_GENERACION = 90;
 
-/** Citas S8: "Generar agenda" for a date range (Bogotá calendar days) and slot length. */
+/** Citas S10: how an agenda is attended. */
+export const MODALIDADES_AGENDA = ['presencial', 'teleconsulta'] as const;
+export type ModalidadAgenda = (typeof MODALIDADES_AGENDA)[number];
+
+/** Minutes per consultation: multiples of 5, from 5 to 240. */
+export const duracionConsultaSchema = z
+  .number({ error: MENSAJES_CITA.duracion })
+  .int(MENSAJES_CITA.duracion)
+  .min(5, MENSAJES_CITA.duracion)
+  .max(240, MENSAJES_CITA.duracion)
+  .multipleOf(5, MENSAJES_CITA.duracion);
+
+/** A date of this agenda with its own blocks and minutes (the work schedule is not changed). */
+const diaPersonalizadoSchema = z.object({
+  fecha,
+  bloques: z.array(z.object({ horaInicio: hora, horaFin: hora })).min(1, MENSAJES_CITA.sinBloques).max(12),
+  duracionMinutos: duracionConsultaSchema.optional(),
+});
+
+/** A doctor in this agenda: own minutes, excluded dates and customized dates. */
+const medicoAgendaSchema = z.object({
+  profesionalId: z.uuid(),
+  duracionMinutos: duracionConsultaSchema.optional(),
+  fechasExcluidas: z.array(fecha).max(100).default([]),
+  dias: z.array(diaPersonalizadoSchema).max(100).default([]),
+});
+
+/** Citas S10, S12: "Calcular agenda" / create an agenda for doctors, dates and minutes. */
 export const generarAgendaSchema = z
   .object({
+    modalidad: z.enum(MODALIDADES_AGENDA),
     desde: fecha,
     hasta: fecha,
-    duracionMinutos: z.number().int().min(5).max(120),
-    /** None: every professional of the sede. */
-    profesionalIds: z.array(z.uuid()).max(200).optional(),
+    duracionMinutos: duracionConsultaSchema,
+    /** Dates without slots for everyone (holidays and days without schedule are suggested by the screen). */
+    fechasExcluidas: z.array(fecha).max(100).default([]),
+    medicos: z.array(medicoAgendaSchema).min(1, MENSAJES_CITA.sinMedicos).max(200),
   })
   .refine((g) => g.hasta >= g.desde, { path: ['hasta'], message: MENSAJES_CITA.rangoInvertido })
   .refine((g) => (Date.parse(g.hasta) - Date.parse(g.desde)) / 86_400_000 < MAX_DIAS_GENERACION, { path: ['hasta'], message: MENSAJES_CITA.generacionLarga });
 
-export type HorarioLaboral = z.infer<typeof horarioLaboralSchema>;
 export type GenerarAgenda = z.infer<typeof generarAgendaSchema>;
+export type MedicoAgenda = z.infer<typeof medicoAgendaSchema>;
+
+export type HorarioLaboral = z.infer<typeof horarioLaboralSchema>;
 
 /** Citas S2: the professional does not attend between two instants. */
 export const bloqueoSchema = z

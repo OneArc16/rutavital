@@ -27,6 +27,7 @@ export class ProfesionalesService {
         usuarioId: true,
         profesion: true,
         especialidad: true,
+        registroRethus: true,
         usuario: { select: { nombres: true, apellidos: true } },
       },
       orderBy: [{ usuario: { apellidos: 'asc' } }, { usuario: { nombres: 'asc' } }],

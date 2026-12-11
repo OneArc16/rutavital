@@ -937,18 +937,27 @@ model HorarioBloque {
   @@map("horario_bloque")
 }
 
+/// Citas S10: how an agenda is attended.
+enum ModalidadAgenda {
+  presencial
+  teleconsulta
+
+  @@map("modalidad_agenda")
+}
+
 /// Citas S8: one run of "Generar agenda" (dates, slot length, how many slots it created).
 model AgendaGeneracion {
-  id              String   @id @default(uuid(7)) @db.Uuid
-  sedeId          String   @map("sede_id") @db.Uuid
-  desde           DateTime @db.Date
-  hasta           DateTime @db.Date
-  duracionMinutos Int      @map("duracion_minutos") @db.SmallInt
+  id              String          @id @default(uuid(7)) @db.Uuid
+  sedeId          String          @map("sede_id") @db.Uuid
+  desde           DateTime        @db.Date
+  hasta           DateTime        @db.Date
+  duracionMinutos Int             @map("duracion_minutos") @db.SmallInt
+  modalidad       ModalidadAgenda @default(presencial)
   profesionales   Int
   cupos           Int
-  creadoPorId     String   @map("creado_por_id") @db.Uuid
-  creadoEn        DateTime @default(now()) @map("creado_en") @db.Timestamptz
-  sede            Sede     @relation(fields: [sedeId], references: [id], onDelete: Restrict)
+  creadoPorId     String          @map("creado_por_id") @db.Uuid
+  creadoEn        DateTime        @default(now()) @map("creado_en") @db.Timestamptz
+  sede            Sede            @relation(fields: [sedeId], references: [id], onDelete: Restrict)
   cuposCreados    Cupo[]
 
   @@index([sedeId, creadoEn])
@@ -963,6 +972,7 @@ model Cupo {
   inicio        DateTime          @db.Timestamptz
   fin           DateTime          @db.Timestamptz
   activo        Boolean           @default(true)
+  modalidad     ModalidadAgenda   @default(presencial)
   generacionId  String?           @map("generacion_id") @db.Uuid
   creadoEn      DateTime          @default(now()) @map("creado_en") @db.Timestamptz
   sede          Sede              @relation(fields: [sedeId], references: [id], onDelete: Restrict)

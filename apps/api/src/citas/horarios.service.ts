@@ -1,11 +1,18 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { Bloqueo, GenerarAgenda, HorarioLaboral } from '@rutavital/shared';
+import { planificarMedico, type Bloqueo, type GenerarAgenda, type HorarioLaboral } from '@rutavital/shared';
 import { MENSAJES_ADMISION, type Actor } from '../admisiones/admisiones.service.js';
 import { ProfesionalesService } from '../admisiones/profesionales.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { Prisma, type BloqueoAgenda } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { generarIntervalos } from './cupos.js';
+import { intervalosDePlan } from './cupos.js';
+
+/** Thrown to roll back a calculation ("Calcular agenda") after counting what it would create. */
+class Simulacion extends Error {
+  constructor(readonly resultado: Record<string, unknown> & { cupos: number }) {
+    super('simulación');
+  }
+}
 
 export const MENSAJES_HORARIO = {
   sedeConHorario: 'La sede ya tiene un horario laboral activo.',
@@ -108,60 +115,92 @@ export class HorariosService {
   }
 
   /**
-   * Citas S8: for each professional of the sede (or the chosen ones) the particular
-   * schedule, else the sede's, split into slots; existing or overlapping slots are skipped.
+   * Citas S10-S12: for each chosen doctor, the plan of this agenda (particular schedule,
+   * else the sede's; excluded dates; own minutes; customized dates) split into slots.
+   * Existing or overlapping slots are skipped. With `simular` nothing is stored: the same
+   * inserts run in a transaction that is rolled back, so the counts are the real ones.
    */
-  async generar(dto: GenerarAgenda, actor: Actor) {
-    const disponibles = await this.profesionales.disponibles(actor.sedeId);
-    const elegidos = dto.profesionalIds ?? disponibles.map((p) => p.id);
-    const nombres = new Map(disponibles.map((p) => [p.id, p.nombre]));
+  async generar(dto: GenerarAgenda, actor: Actor, simular = false) {
+    const disponibles = new Map((await this.profesionales.disponibles(actor.sedeId)).map((p) => [p.id, p]));
+    for (const m of dto.medicos) if (!disponibles.has(m.profesionalId)) throw new BadRequestException(MENSAJES_ADMISION.profesionalAjeno);
     const horarios = await this.prisma.horarioLaboral.findMany({ where: { sedeId: actor.sedeId, activo: true }, include: { bloques: true } });
     const deSede = horarios.find((h) => h.profesionalId === null);
     const { inicio, fin } = rango(dto.desde, dto.hasta);
     const ahora = new Date();
 
-    const generacion = await this.prisma.agendaGeneracion.create({
-      data: {
-        sedeId: actor.sedeId,
-        desde: new Date(`${dto.desde}T00:00:00Z`),
-        hasta: new Date(`${dto.hasta}T00:00:00Z`),
-        duracionMinutos: dto.duracionMinutos,
-        profesionales: 0,
-        cupos: 0,
-        creadoPorId: actor.usuarioId,
-      },
-    });
+    const planes = await Promise.all(
+      dto.medicos.map(async (m) => {
+        const horario = horarios.find((h) => h.profesionalId === m.profesionalId) ?? deSede;
+        const bloqueos = await this.prisma.bloqueoAgenda.findMany({
+          where: { profesionalId: m.profesionalId, activo: true, desde: { lt: fin }, hasta: { gt: inicio } },
+          select: { desde: true, hasta: true },
+        });
+        const plan = planificarMedico({
+          bloquesHorario: horario?.bloques ?? [],
+          desde: dto.desde,
+          hasta: dto.hasta,
+          duracionGeneral: dto.duracionMinutos,
+          fechasExcluidas: dto.fechasExcluidas,
+          medico: m,
+        });
+        return { medico: m, horario, intervalos: intervalosDePlan(plan, bloqueos, ahora) };
+      }),
+    );
 
-    const detalle: { profesionalId: string; nombre: string; horario: string | null; cupos: number; sinHorario: boolean }[] = [];
-    for (const profesionalId of elegidos) {
-      if (!nombres.has(profesionalId)) throw new BadRequestException(MENSAJES_ADMISION.profesionalAjeno);
-      const horario = horarios.find((h) => h.profesionalId === profesionalId) ?? deSede;
-      if (!horario) {
-        detalle.push({ profesionalId, nombre: nombres.get(profesionalId)!, horario: null, cupos: 0, sinHorario: true });
-        continue;
-      }
-      const bloqueos = await this.prisma.bloqueoAgenda.findMany({
-        where: { profesionalId, activo: true, desde: { lt: fin }, hasta: { gt: inicio } },
-        select: { desde: true, hasta: true },
+    const ejecutar = () =>
+      this.prisma.withSede(actor.sedeId, async (tx) => {
+        const generacion = await tx.agendaGeneracion.create({
+          data: {
+            sedeId: actor.sedeId,
+            desde: new Date(`${dto.desde}T00:00:00Z`),
+            hasta: new Date(`${dto.hasta}T00:00:00Z`),
+            duracionMinutos: dto.duracionMinutos,
+            modalidad: dto.modalidad,
+            profesionales: dto.medicos.length,
+            cupos: 0,
+            creadoPorId: actor.usuarioId,
+          },
+        });
+        const detalle = [];
+        for (const { medico, horario, intervalos } of planes) {
+          const porFecha: { fecha: string; cupos: number }[] = [];
+          for (const fecha of [...new Set(intervalos.map((x) => x.fecha))]) {
+            // ON CONFLICT DO NOTHING: the exclusion constraint skips slots that exist or overlap.
+            const { count } = await tx.cupo.createMany({
+              data: intervalos
+                .filter((x) => x.fecha === fecha)
+                .map((x) => ({ sedeId: actor.sedeId, profesionalId: medico.profesionalId, inicio: x.inicio, fin: x.fin, modalidad: dto.modalidad, generacionId: generacion.id })),
+              skipDuplicates: true,
+            });
+            porFecha.push({ fecha, cupos: count });
+          }
+          detalle.push({
+            profesionalId: medico.profesionalId,
+            nombre: disponibles.get(medico.profesionalId)!.nombre,
+            horario: horario?.nombre ?? null,
+            sinHorario: !horario && medico.dias.length === 0,
+            cupos: porFecha.reduce((n, f) => n + f.cupos, 0),
+            porFecha,
+          });
+        }
+        const total = detalle.reduce((n, d) => n + d.cupos, 0);
+        const final = await tx.agendaGeneracion.update({ where: { id: generacion.id }, data: { cupos: total } });
+        const resultado = { ...this.vistaGeneracion(final), detalle };
+        if (simular) throw new Simulacion(resultado);
+        return resultado;
       });
-      const intervalos = generarIntervalos({ bloques: horario.bloques, duracionMinutos: dto.duracionMinutos, desde: dto.desde, hasta: dto.hasta, bloqueos, ahora });
-      // ON CONFLICT DO NOTHING: the exclusion constraint skips slots that exist or overlap.
-      const { count } = await this.prisma.withSede(actor.sedeId, (tx) =>
-        tx.cupo.createMany({
-          data: intervalos.map((i) => ({ sedeId: actor.sedeId, profesionalId, inicio: i.inicio, fin: i.fin, generacionId: generacion.id })),
-          skipDuplicates: true,
-        }),
-      );
-      detalle.push({ profesionalId, nombre: nombres.get(profesionalId)!, horario: horario.nombre, cupos: count, sinHorario: false });
-    }
 
-    const total = detalle.reduce((n, d) => n + d.cupos, 0);
-    const final = await this.prisma.agendaGeneracion.update({
-      where: { id: generacion.id },
-      data: { profesionales: detalle.length, cupos: total },
-    });
-    await this.registrar('crear', 'agenda_generacion', generacion.id, actor, { despues: { ...dto, cupos: total } });
-    return { ...this.vistaGeneracion(final), detalle };
+    if (simular) {
+      try {
+        await ejecutar();
+      } catch (e) {
+        if (e instanceof Simulacion) return { ...e.resultado, id: null, simulada: true };
+        throw e;
+      }
+    }
+    const resultado = await ejecutar();
+    await this.registrar('crear', 'agenda_generacion', resultado.id, actor, { despues: { ...dto, cupos: resultado.cupos } });
+    return resultado;
   }
 
   async generaciones(actor: Actor) {
@@ -179,7 +218,7 @@ export class HorariosService {
         orderBy: { inicio: 'asc' },
       }),
     );
-    return filas.map((c) => ({ id: c.id, inicio: c.inicio, fin: c.fin, libre: c.citas.length === 0 }));
+    return filas.map((c) => ({ id: c.id, inicio: c.inicio, fin: c.fin, modalidad: c.modalidad, libre: c.citas.length === 0 }));
   }
 
   listarBloqueos(profesionalId: string) {

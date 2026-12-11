@@ -55,7 +55,7 @@ describe('agenda generation and stored slots (citas S8, S9)', () => {
   const cupos = (prof: string, h = clerk) => http().get(`/profesionales/${prof}/cupos?desde=${lunes}&hasta=${lunes}`).set(h);
 
   it("creates each professional's slots from the particular schedule or else the sede's, and lists them", async () => {
-    const res = await generar({ desde: lunes, hasta: lunes, duracionMinutos: 20, profesionalIds: [conSede, particular] });
+    const res = await generar({ modalidad: 'presencial', desde: lunes, hasta: lunes, duracionMinutos: 20, medicos: [{ profesionalId: conSede }, { profesionalId: particular }] });
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ cupos: 6, profesionales: 2, duracionMinutos: 20, desde: lunes, hasta: lunes });
     expect(res.body.detalle).toEqual(
@@ -75,7 +75,7 @@ describe('agenda generation and stored slots (citas S8, S9)', () => {
   });
 
   it('never duplicates or overlaps slots when generating again, even with another length', async () => {
-    const otra = await generar({ desde: lunes, hasta: lunes, duracionMinutos: 30, profesionalIds: [conSede] });
+    const otra = await generar({ modalidad: 'presencial', desde: lunes, hasta: lunes, duracionMinutos: 30, medicos: [{ profesionalId: conSede }] });
     expect(otra.status).toBe(201);
     expect(otra.body.cupos).toBe(0);
     expect((await cupos(conSede)).body).toHaveLength(3);
@@ -84,9 +84,9 @@ describe('agenda generation and stored slots (citas S8, S9)', () => {
   it('skips blocked periods and rejects professionals of another sede', async () => {
     const nuevo = await medico();
     await http().post(`/profesionales/${nuevo}/bloqueos`).set(admin).send({ desde: `${lunes}T08:00:00-05:00`, hasta: `${lunes}T08:40:00-05:00`, motivo: 'Reunión' });
-    const res = await generar({ desde: lunes, hasta: lunes, duracionMinutos: 20, profesionalIds: [nuevo] });
+    const res = await generar({ modalidad: 'presencial', desde: lunes, hasta: lunes, duracionMinutos: 20, medicos: [{ profesionalId: nuevo }] });
     expect(res.body.detalle).toEqual([expect.objectContaining({ profesionalId: nuevo, cupos: 1, sinHorario: false })]);
-    const ajeno = await generar({ desde: lunes, hasta: lunes, duracionMinutos: 20, profesionalIds: [await medico(await createSede(ctx.prisma))] });
+    const ajeno = await generar({ modalidad: 'presencial', desde: lunes, hasta: lunes, duracionMinutos: 20, medicos: [{ profesionalId: await medico(await createSede(ctx.prisma)) }] });
     expect(ajeno.status).toBe(400);
     expect(ajeno.body.message).toBe('El profesional no atiende en esta sede.');
   });
@@ -96,23 +96,77 @@ describe('agenda generation and stored slots (citas S8, S9)', () => {
     const adminRow = await ctx.prisma.usuario.findFirstOrThrow({ where: { asignaciones: { some: { sedeId } } }, orderBy: { creadoEn: 'asc' } });
     await ctx.prisma.usuarioRolSede.create({ data: { usuarioId: adminRow.id, rolId: (await ctx.prisma.rol.findUniqueOrThrow({ where: { codigo: 'administrador' } })).id, sedeId: sede } });
     const sinHorario = await medico(sede);
-    const res = await generar({ desde: lunes, hasta: lunes, duracionMinutos: 20 }, { ...admin, 'x-sede-id': sede });
+    const res = await generar({ modalidad: 'presencial', desde: lunes, hasta: lunes, duracionMinutos: 20, medicos: [{ profesionalId: sinHorario }] }, { ...admin, 'x-sede-id': sede });
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ cupos: 0, detalle: [expect.objectContaining({ profesionalId: sinHorario, cupos: 0, sinHorario: true })] });
   });
 
   it('a new block disables the free slots in its period', async () => {
     const prof = await medico();
-    await generar({ desde: lunes, hasta: lunes, duracionMinutos: 20, profesionalIds: [prof] });
+    await generar({ modalidad: 'presencial', desde: lunes, hasta: lunes, duracionMinutos: 20, medicos: [{ profesionalId: prof }] });
     await http().post(`/profesionales/${prof}/bloqueos`).set(admin).send({ desde: `${lunes}T08:20:00-05:00`, hasta: `${lunes}T09:00:00-05:00`, motivo: 'Capacitación' });
     expect((await cupos(prof)).body.map((c: { inicio: string }) => c.inicio)).toEqual([z('08:00')]);
   });
 
-  it('limits a generation to 92 days and to agenda.configurar', async () => {
-    const lejos = new Date(Date.parse(`${lunes}T00:00:00Z`) + 100 * 86_400_000).toISOString().slice(0, 10);
-    const largo = await generar({ desde: lunes, hasta: lejos, duracionMinutos: 20 });
+  it('limits a generation to 90 days, lengths to multiples of 5, at least one doctor, and agenda.configurar', async () => {
+    const lejos = new Date(Date.parse(`${lunes}T00:00:00Z`) + 90 * 86_400_000).toISOString().slice(0, 10);
+    const medicos = [{ profesionalId: conSede }];
+    const largo = await generar({ modalidad: 'presencial', desde: lunes, hasta: lejos, duracionMinutos: 20, medicos });
     expect(largo.status).toBe(400);
-    expect(JSON.stringify(largo.body.message)).toContain('Genere como máximo 92 días a la vez.');
-    expect((await generar({ desde: lunes, hasta: lunes, duracionMinutos: 20 }, clerk)).status).toBe(403);
+    expect(JSON.stringify(largo.body.message)).toContain('Genere como máximo 90 días a la vez.');
+    const impar = await generar({ modalidad: 'presencial', desde: lunes, hasta: lunes, duracionMinutos: 22, medicos });
+    expect(impar.status).toBe(400);
+    expect(JSON.stringify(impar.body.message)).toContain('Use múltiplos de 5, entre 5 y 240 minutos.');
+    const vacia = await generar({ modalidad: 'presencial', desde: lunes, hasta: lunes, duracionMinutos: 20, medicos: [] });
+    expect(JSON.stringify(vacia.body.message)).toContain('Agregue al menos un médico.');
+    expect((await generar({ modalidad: 'presencial', desde: lunes, hasta: lunes, duracionMinutos: 20, medicos }, clerk)).status).toBe(403);
+  });
+
+  it('calculates an agenda without storing anything', async () => {
+    const prof = await medico();
+    const antes = await ctx.prisma.agendaGeneracion.count();
+    const res = await http()
+      .post('/agendas/calcular')
+      .set(admin)
+      .send({ modalidad: 'presencial', desde: lunes, hasta: lunes, duracionMinutos: 15, medicos: [{ profesionalId: prof }] });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: null, simulada: true, cupos: 4, detalle: [expect.objectContaining({ profesionalId: prof, cupos: 4, porFecha: [{ fecha: lunes, cupos: 4 }] })] });
+    expect(await ctx.prisma.agendaGeneracion.count()).toBe(antes);
+    expect((await cupos(prof)).body).toEqual([]);
+    expect((await http().post('/agendas/calcular').set(clerk).send({})).status).toBe(403);
+  });
+
+  it("applies per-doctor minutes, excluded dates and customized days without touching the schedule, and stores the modality", async () => {
+    const [propios, excluido, personal] = [await medico(), await medico(), await medico()];
+    const martes = new Date(Date.parse(`${lunes}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    const res = await generar({
+      modalidad: 'teleconsulta',
+      desde: lunes,
+      hasta: martes,
+      duracionMinutos: 20,
+      medicos: [
+        { profesionalId: propios, duracionMinutos: 30 },
+        { profesionalId: excluido, fechasExcluidas: [lunes] },
+        { profesionalId: personal, dias: [{ fecha: martes, bloques: [{ horaInicio: '10:00', horaFin: '10:45' }], duracionMinutos: 15 }] },
+      ],
+    });
+    expect(res.status).toBe(201);
+    const por = (id: string) => res.body.detalle.find((d: { profesionalId: string }) => d.profesionalId === id);
+    expect(por(propios)).toMatchObject({ cupos: 2, porFecha: [{ fecha: lunes, cupos: 2 }] });
+    expect(por(excluido)).toMatchObject({ cupos: 0 });
+    expect(por(personal)).toMatchObject({ cupos: 6, porFecha: [{ fecha: lunes, cupos: 3 }, { fecha: martes, cupos: 3 }] });
+    expect((await cupos(propios)).body[0]).toMatchObject({ inicio: z('08:00'), fin: z('08:30'), modalidad: 'teleconsulta' });
+    const delMartes = await http().get(`/profesionales/${personal}/cupos?desde=${martes}&hasta=${martes}`).set(clerk);
+    expect(delMartes.body.map((c: { inicio: string }) => c.inicio)).toEqual(
+      ['10:00', '10:15', '10:30'].map((h) => new Date(`${martes}T${h}:00-05:00`).toISOString()),
+    );
+    const horarios = await http().get('/horarios-laborales').set(admin);
+    expect(JSON.stringify(horarios.body)).not.toContain('10:45');
+  });
+
+  it('excludes general dates for every doctor', async () => {
+    const prof = await medico();
+    const res = await generar({ modalidad: 'presencial', desde: lunes, hasta: lunes, duracionMinutos: 20, fechasExcluidas: [lunes], medicos: [{ profesionalId: prof }] });
+    expect(res.body).toMatchObject({ cupos: 0 });
   });
 });

@@ -62,6 +62,14 @@ export class HorariosController {
     return this.horarios.desactivar(id, actor(auth, req));
   }
 
+  /** Citas S12: what "Generar agenda" would create, without storing anything. */
+  @RequirePermissions('agenda.configurar')
+  @Post('agendas/calcular')
+  @HttpCode(200)
+  calcular(@Body({ schema: generarAgendaSchema }) dto: GenerarAgenda, @CurrentAuth() auth: AuthContext, @Req() req: Request) {
+    return this.horarios.generar(dto, actor(auth, req), true);
+  }
+
   @RequirePermissions('agenda.configurar')
   @Post('agendas/generar')
   generar(@Body({ schema: generarAgendaSchema }) dto: GenerarAgenda, @CurrentAuth() auth: AuthContext, @Req() req: Request) {
