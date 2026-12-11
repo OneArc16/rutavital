@@ -15,6 +15,7 @@ export function Dialogo({
   children,
   pie,
   ancho = 'max-w-lg',
+  icono,
 }: {
   titulo: string;
   descripcion?: string;
@@ -22,6 +23,8 @@ export function Dialogo({
   children: ReactNode;
   pie?: ReactNode;
   ancho?: string;
+  /** Decorative icon before the title. */
+  icono?: ReactNode;
 }) {
   const id = useId();
   const panel = useRef<HTMLDivElement>(null);
@@ -64,7 +67,12 @@ export function Dialogo({
       >
         <header className="flex items-start gap-3 border-b border-borde px-5 py-4">
           <div className="min-w-0 flex-1">
-            <h2 id={`${id}-titulo`} className="text-lg font-semibold tracking-tight">
+            <h2 id={`${id}-titulo`} className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+              {icono && (
+                <span aria-hidden className="text-primario">
+                  {icono}
+                </span>
+              )}
               {titulo}
             </h2>
             {descripcion && (

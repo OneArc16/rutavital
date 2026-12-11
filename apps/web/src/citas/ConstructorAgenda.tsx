@@ -4,20 +4,22 @@ import {
   diasDelRango,
   duracionConsultaSchema,
   festivoEn,
+  festivosDe,
   generarAgendaSchema,
   hoyEnBogota,
   planificarMedico,
   type BloqueDia,
   type ModalidadAgenda,
 } from '@rutavital/shared';
-import { CalendarCog, CalendarX2, Clock, Plus, Stethoscope, Trash2, UserRound, Video } from 'lucide-react';
+import { Building2, CalendarCheck, CalendarCog, CalendarDays, CalendarX2, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Plus, RotateCcw, Search, Stethoscope, Timer, Trash2, UserRound, UsersRound, Video } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import type { Profesional } from '../admisiones/admision';
 import { useAuth } from '../auth/auth';
 import { Buscador } from '../components/Buscador';
 import { Dialogo } from '../components/Dialogo';
-import { Button, Field, Select } from '../components/ui';
+import { Button, Field } from '../components/ui';
 import { api, session } from '../lib/api';
+import { horaBogota } from '../lib/formato';
 import { notificar } from '../lib/notificar';
 import type { HorarioLaboralVista } from './HorarioLaboralPage';
 
@@ -43,17 +45,30 @@ interface Calculo {
   profesionales: number;
   desde: string;
   hasta: string;
-  detalle: { profesionalId: string; nombre: string; horario: string | null; cupos: number; sinHorario: boolean; porFecha: { fecha: string; cupos: number }[] }[];
+  detalle: { profesionalId: string; nombre: string; horario: string | null; cupos: number; sinHorario: boolean; porFecha: { fecha: string; cupos: number; horas?: { inicio: string; fin: string }[] }[] }[];
 }
 
 const MAX_DIAS = 90;
 const RAPIDAS = [15, 20, 30, 45, 60];
+/** Date tiles shown per doctor before "Ver N fechas más". */
+const FECHAS_VISIBLES = 6;
 const DIA_CORTO = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
+const DIA_LARGO = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const MES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
 /** "2027-01-08" → "vie 8 ene". */
-export const etiquetaDia = (d: string) => `${DIA_CORTO[diaSemanaDe(d) - 1]} ${Number(d.slice(8))} ${MES_CORTO[Number(d.slice(5, 7)) - 1]}`;
+const etiquetaDia = (d: string) => `${DIA_CORTO[diaSemanaDe(d) - 1]} ${Number(d.slice(8))} ${MES_CORTO[Number(d.slice(5, 7)) - 1]}`;
 const masDias = (dia: string, n: number) => new Date(Date.parse(`${dia}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const sumarMes = (mes: string, cantidad: number) => {
+  const [anio, numero] = mes.split('-').map(Number);
+  return new Date(Date.UTC(anio, numero - 1 + cantidad, 1)).toISOString().slice(0, 7);
+};
+const fechaDeMes = (mes: string, dia: number) => `${mes}-${String(dia).padStart(2, '0')}`;
+const fechaVisible = (fecha: string) => fecha ? `${fecha.slice(8, 10)}/${fecha.slice(5, 7)}/${fecha.slice(0, 4)}` : 'Selecciona una fecha';
+const etiquetaMes = (mes: string) => new Intl.DateTimeFormat('es-CO', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${mes}-01T00:00:00Z`));
+const MES_LARGO = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+/** "2026-12-10" → "10 de diciembre de 2026". */
+const fechaLarga = (d: string) => `${Number(d.slice(8))} de ${MES_LARGO[Number(d.slice(5, 7)) - 1]} de ${d.slice(0, 4)}`;
 const sinTildes = (t: string) => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const tramo = (b: BloqueDia) => `${b.horaInicio}–${b.horaFin}`;
 
@@ -81,6 +96,9 @@ export function ConstructorAgenda() {
   const [desde, setDesde] = useState(() => hoyEnBogota());
   const [hasta, setHasta] = useState(() => masDias(hoyEnBogota(), 6));
   const [duracion, setDuracion] = useState(20);
+  const [calendarioAbierto, setCalendarioAbierto] = useState(false);
+  const [mesVisible, setMesVisible] = useState(() => hoyEnBogota().slice(0, 7));
+  const [seleccionandoHasta, setSeleccionandoHasta] = useState(false);
   /** The user's marks over the automatic ones: true = without slots, false = with slots. */
   const [marcas, setMarcas] = useState<Record<string, boolean>>({});
   const [medicos, setMedicos] = useState<MedicoElegido[]>([]);
@@ -136,6 +154,7 @@ export function ConstructorAgenda() {
     mutationFn: (b: object) => api.post<Calculo>('/agendas/generar', b, { sede }),
     onSuccess: (g) => {
       setCalculado(undefined);
+      setMedicos([]);
       void queryClient.invalidateQueries({ queryKey: ['agendas'] });
       notificar.exito(`Se crearon ${g.cupos} cupos`, `${g.profesionales} ${g.profesionales === 1 ? 'médico' : 'médicos'}, del ${etiquetaDia(g.desde)} al ${etiquetaDia(g.hasta)}.`);
     },
@@ -154,6 +173,8 @@ export function ConstructorAgenda() {
     setMedicos((ms) => ms.map((m) => (m.profesional.id === profesionalId ? cambio(m) : m)));
 
   const elegidos = new Set(medicos.map((m) => m.profesional.id));
+  /** Doctors of the sede not in this agenda yet, for "Agregar todos los médicos". */
+  const faltantes = (profesionales.data ?? []).filter((p) => !elegidos.has(p.id));
   const buscado = sinTildes(texto.trim());
   const opciones = buscado
     ? (profesionales.data ?? []).filter(
@@ -163,141 +184,222 @@ export function ConstructorAgenda() {
   const medicoDialogo = dialogo && 'profesionalId' in dialogo ? medicos.find((m) => m.profesional.id === dialogo.profesionalId) : undefined;
 
   return (
-    <form aria-labelledby={id} onSubmit={enviar} noValidate className="rv-appear rounded-2xl border border-borde bg-superficie shadow-sm">
-      <header className="flex items-start gap-3 border-b border-borde px-4 py-4 sm:px-5">
-        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primario-tenue text-primario">
-          <CalendarCog aria-hidden className="size-4" />
-        </span>
-        <div>
-          <h2 id={id} className="text-lg font-semibold tracking-tight">
-            Crear agenda
-          </h2>
-          <p className="mt-1 text-sm text-texto-suave">Los ajustes de esta agenda no cambian el horario laboral configurado.</p>
-        </div>
-      </header>
+    <form
+      aria-labelledby={id}
+      onSubmit={enviar}
+      noValidate
+      className={`rv-appear relative flex flex-col gap-4 ${calendarioAbierto ? 'z-20' : 'z-0'}`}
+    >
+      <h2 id={id} className="sr-only">
+        Crear agenda
+      </h2>
 
-      <div className="grid gap-6 px-4 py-5 sm:px-5 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
-        <div className="flex flex-col gap-5">
-          <div className="flex flex-col gap-1.5">
-            <Select
-              label="Sede"
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-borde bg-primario-tenue/40 px-4 py-4 sm:px-5">
+        <div className="flex min-w-0 flex-col gap-2">
+          <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-borde bg-superficie px-2.5 py-1 text-[11px] font-semibold tracking-[0.12em] text-primario uppercase">
+            <CalendarDays aria-hidden className="size-3.5" />
+            Agenda médica
+          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-superficie text-primario shadow-sm">
+              <Building2 aria-hidden className="size-4" />
+            </span>
+            <label htmlFor={`${id}-sede`} className="text-sm font-semibold">
+              Sede para la agenda
+            </label>
+            <select
+              id={`${id}-sede`}
               value={sede}
               onChange={(e) => {
                 setSede(e.target.value);
                 setMedicos([]);
               }}
+              className="min-h-10 min-w-56 rounded-control border border-borde bg-superficie px-3 text-sm font-semibold text-texto"
             >
               {sedes.map((s) => (
                 <option key={s.sedeId} value={s.sedeId}>
                   {s.nombre}
                 </option>
               ))}
-            </Select>
-            <p className="text-xs text-texto-suave">Zona horaria: Bogotá (UTC−5)</p>
-          </div>
-
-          <fieldset className="flex flex-col gap-1.5">
-            <legend className="mb-1.5 text-sm font-medium">Tipo de agenda</legend>
-            <div className="grid grid-cols-2 gap-2">
-              {(['presencial', 'teleconsulta'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={modalidad === m}
-                  onClick={() => setModalidad(m)}
-                  className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none ${
-                    modalidad === m ? 'border-primario bg-primario text-primario-contraste' : 'border-borde bg-superficie hover:bg-primario-tenue'
-                  }`}
-                >
-                  {m === 'presencial' ? <UserRound aria-hidden className="size-4" /> : <Video aria-hidden className="size-4" />}
-                  {m === 'presencial' ? 'Presencial' : 'Teleconsulta'}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1.5 text-sm font-medium">Periodo de la agenda</legend>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Desde" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} error={errores.desde} />
-              <Field label="Hasta" type="date" min={desde} value={hasta} onChange={(e) => setHasta(e.target.value)} error={errores.hasta} />
-            </div>
-            <p className="text-sm text-texto-suave">
-              {fechas.length > 0
-                ? `${fechas.length} ${fechas.length === 1 ? 'día' : 'días'} · del ${etiquetaDia(desde)} al ${etiquetaDia(hasta)}`
-                : `Elija un periodo de hasta ${MAX_DIAS} días.`}
-            </p>
-          </fieldset>
-
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-            <Opcion icono={<Clock aria-hidden className="size-4" />} titulo="Duración de cada consulta" valor={`${duracion} min`} onClick={() => setDialogo({ tipo: 'duracion' })} />
-            <Opcion
-              icono={<CalendarX2 aria-hidden className="size-4" />}
-              titulo="Fechas sin cupos"
-              valor={`${sinCupos.length} ${sinCupos.length === 1 ? 'fecha' : 'fechas'}`}
-              onClick={() => setDialogo({ tipo: 'fechas' })}
-              disabled={fechas.length === 0}
-            />
+            </select>
           </div>
         </div>
+        <span className="ml-auto inline-flex items-center gap-2 rounded-xl border border-borde bg-superficie px-3 py-2 text-xs text-texto-suave">
+          <Clock aria-hidden className="size-4 text-primario" />
+          Zona horaria: Bogotá (UTC−5)
+        </span>
+      </div>
 
-        <div className="flex min-w-0 flex-col gap-4">
-          <Buscador
-            label="Agregar médicos"
-            nombreLista="Médicos de la sede"
-            texto={texto}
-            onTexto={setTexto}
-            opciones={opciones}
-            clave={(p) => p.id}
-            contenido={(p) => (
-              <span className="flex flex-col">
-                <span className="font-medium">{p.nombre}</span>
-                <span className="text-xs text-texto-suave">{[p.especialidad ?? p.profesion, p.registroRethus && `ReTHUS ${p.registroRethus}`].filter(Boolean).join(' · ')}</span>
-              </span>
-            )}
-            onElegir={(p) => {
-              setMedicos((ms) => [...ms, { profesional: p, fechasExcluidas: [], dias: [] }]);
-              setTexto('');
-            }}
-            error={errores.medicos}
-          />
-          <p className="-mt-2 text-xs text-texto-suave">Busque por nombre, especialidad o registro ReTHUS.</p>
-
-          <div className="flex flex-col gap-3">
-            <h3 className="text-sm font-medium">Médicos seleccionados {medicos.length > 0 && <span className="text-texto-suave">({medicos.length})</span>}</h3>
-            {medicos.length === 0 && (
-              <p className="rounded-xl border border-dashed border-borde px-4 py-6 text-center text-sm text-texto-suave">Agregue los médicos que tendrán cupos en esta agenda.</p>
-            )}
-            {medicos.map((m) => (
-              <TarjetaMedico
-                key={m.profesional.id}
-                medico={m}
-                horario={horarioDe(m.profesional.id, listaHorarios)}
-                desde={desde}
-                hasta={hasta}
-                hayFechas={fechas.length > 0}
-                duracionGeneral={duracion}
-                fechasExcluidas={sinCupos}
-                onExcluir={(d) =>
-                  cambiarMedico(m.profesional.id, (x) => ({
-                    ...x,
-                    fechasExcluidas: x.fechasExcluidas.includes(d) ? x.fechasExcluidas.filter((f) => f !== d) : [...x.fechasExcluidas, d].sort(),
-                  }))
-                }
-                onDuracion={() => setDialogo({ tipo: 'duracionMedico', profesionalId: m.profesional.id })}
-                onPersonalizar={() => setDialogo({ tipo: 'personalizar', profesionalId: m.profesional.id })}
-                onQuitar={() => setMedicos((ms) => ms.filter((x) => x.profesional.id !== m.profesional.id))}
-              />
-            ))}
-          </div>
+      <div role="group" aria-labelledby={`${id}-tipo`} className="flex flex-wrap items-center gap-3 rounded-2xl border border-borde bg-superficie px-4 py-3 sm:px-5">
+        <span id={`${id}-tipo`} className="text-sm font-semibold">
+          Tipo de agenda
+        </span>
+        <div className="inline-flex gap-1 rounded-lg border border-borde bg-fondo p-1">
+          {(['presencial', 'teleconsulta'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={modalidad === m}
+              onClick={() => setModalidad(m)}
+              className={`inline-flex min-h-8 items-center justify-center gap-2 rounded-md px-3 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none ${
+                modalidad === m ? 'bg-superficie text-primario shadow-sm' : 'text-texto-suave hover:bg-superficie'
+              }`}
+            >
+              {m === 'presencial' ? <UserRound aria-hidden className="size-4" /> : <Video aria-hidden className="size-4" />}
+              {m === 'presencial' ? 'Presencial' : 'Teleconsulta'}
+            </button>
+          ))}
         </div>
       </div>
 
-      {vigente && (
-        <ResultadoCalculo resultado={vigente.resultado} creando={crear.isPending} onCrear={() => crear.mutate(vigente.body)} />
-      )}
+      <div className="grid rounded-2xl border border-borde bg-superficie lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+        <section aria-labelledby={`${id}-medicos`} className="min-w-0 border-b border-borde p-4 sm:p-5 lg:border-r lg:border-b-0">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 id={`${id}-medicos`} className="text-base font-semibold">
+                Agregar médicos
+              </h3>
+              <p className="mt-1 text-sm text-texto-suave">Busca por nombre, registro ReTHUS o especialidad.</p>
+            </div>
+            <button
+              type="button"
+              aria-label="Agregar todos los médicos"
+              title="Agregar todos los médicos"
+              disabled={faltantes.length === 0}
+              onClick={() => setMedicos((ms) => [...ms, ...faltantes.map((p) => ({ profesional: p, fechasExcluidas: [], dias: [] }))])}
+              className="grid size-11 shrink-0 place-items-center rounded-full border border-borde text-primario transition-colors hover:border-primario hover:bg-primario-tenue focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <UsersRound aria-hidden className="size-4" />
+            </button>
+          </div>
+          <div className="mt-3">
+            <Buscador
+              label="Buscar médicos"
+              nombreLista="Médicos de la sede"
+              placeholder="Escribe nombre, ReTHUS o especialidad"
+              icono={<Search className="size-4" />}
+              texto={texto}
+              onTexto={setTexto}
+              opciones={opciones}
+              clave={(p) => p.id}
+              contenido={(p) => (
+                <span className="flex flex-col">
+                  <span className="font-medium">{p.nombre}</span>
+                  <span className="text-xs text-texto-suave">{[p.especialidad ?? p.profesion, p.registroRethus && `ReTHUS ${p.registroRethus}`].filter(Boolean).join(' · ')}</span>
+                </span>
+              )}
+              onElegir={(p) => {
+                setMedicos((ms) => [...ms, { profesional: p, fechasExcluidas: [], dias: [] }]);
+                setTexto('');
+              }}
+              error={errores.medicos}
+            />
+          </div>
+        </section>
 
-      <div className="flex flex-wrap items-center gap-3 border-t border-borde px-4 py-4 sm:px-5">
+        <section aria-labelledby={`${id}-periodo`} className="min-w-0 border-b border-borde p-4 sm:p-5 lg:border-r lg:border-b-0">
+          <h3 id={`${id}-periodo`} className="text-base font-semibold">
+            Periodo de la agenda
+          </h3>
+          <p className="mt-1 text-sm text-texto-suave">Selecciona un rango inclusivo de hasta {MAX_DIAS} días.</p>
+          <div className="relative mt-3">
+            <p className="mb-1.5 text-sm font-medium">Rango de fechas</p>
+            <button
+              type="button"
+              aria-label="Abrir calendario del periodo"
+              aria-describedby={`${id}-rango-ayuda`}
+              title="Abrir calendario del periodo"
+              aria-expanded={calendarioAbierto}
+              onClick={() => {
+                setMesVisible(desde.slice(0, 7) || hoyEnBogota().slice(0, 7));
+                setSeleccionandoHasta(false);
+                setCalendarioAbierto((abierto) => !abierto);
+              }}
+              className="flex min-h-10 w-full min-w-0 items-center gap-3 rounded-control border border-borde bg-superficie px-3 text-left text-sm tabular-nums text-texto hover:bg-primario-tenue/30 focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none"
+            >
+              <span>{fechaVisible(desde)}</span>
+              <span aria-hidden className="h-4 w-px bg-borde" />
+              <span className="min-w-0 flex-1 truncate">{fechaVisible(hasta)}</span>
+              <CalendarDays aria-hidden className="size-4 shrink-0 text-texto-suave" />
+            </button>
+            {errores.desde && <p role="alert" className="mt-1 text-xs text-peligro">{errores.desde}</p>}
+            {errores.hasta && <p role="alert" className="mt-1 text-xs text-peligro">{errores.hasta}</p>}
+            {calendarioAbierto && (
+              <CalendarioRango
+                mes={mesVisible}
+                desde={desde}
+                hasta={hasta}
+                seleccionandoHasta={seleccionandoHasta}
+                onMes={setMesVisible}
+                onSeleccionandoHasta={setSeleccionandoHasta}
+                onDesde={setDesde}
+                onHasta={setHasta}
+                onCerrar={() => setCalendarioAbierto(false)}
+              />
+            )}
+          </div>
+          <p id={`${id}-rango-ayuda`} className="mt-3 flex items-center gap-2 rounded-lg bg-fondo px-3 py-2 text-sm text-texto-suave">
+            <CalendarDays aria-hidden className="size-4 shrink-0 text-primario" />
+            {fechas.length > 0
+              ? `Del ${fechaLarga(desde)} al ${fechaLarga(hasta)} · ${fechas.length} ${fechas.length === 1 ? 'día' : 'días'}`
+              : `Elija un periodo de hasta ${MAX_DIAS} días.`}
+          </p>
+        </section>
+
+        <div className="flex flex-row flex-wrap gap-3 p-4 sm:p-5 lg:flex-col">
+          <Opcion
+            icono={<CalendarX2 aria-hidden className="size-4" />}
+            etiqueta={`Fechas sin cupos: ${sinCupos.length} ${sinCupos.length === 1 ? 'marcada' : 'marcadas'}`}
+            valor={`${sinCupos.length} ${sinCupos.length === 1 ? 'marcada' : 'marcadas'}`}
+            onClick={() => setDialogo({ tipo: 'fechas' })}
+            disabled={fechas.length === 0}
+          />
+          <Opcion
+            icono={<Clock aria-hidden className="size-4" />}
+            etiqueta={`Duración de cada consulta: ${duracion} min`}
+            valor={`${duracion} min`}
+            onClick={() => setDialogo({ tipo: 'duracion' })}
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-base font-semibold">Médicos seleccionados</h3>
+          <span className="inline-flex items-center gap-2 rounded-full border border-borde bg-primario-tenue/60 px-3 py-1.5 text-sm font-semibold text-primario">
+            <UsersRound aria-hidden className="size-4" />
+            {medicos.length} {medicos.length === 1 ? 'médico' : 'médicos'}
+          </span>
+        </div>
+        {medicos.length === 0 && (
+          <p className="rounded-2xl border border-dashed border-borde bg-superficie px-4 py-6 text-center text-sm text-texto-suave">Agregue los médicos que tendrán cupos en esta agenda.</p>
+        )}
+        {medicos.map((m) => (
+          <TarjetaMedico
+            key={m.profesional.id}
+            medico={m}
+            horario={horarioDe(m.profesional.id, listaHorarios)}
+            desde={desde}
+            hasta={hasta}
+            hayFechas={fechas.length > 0}
+            duracionGeneral={duracion}
+            fechasExcluidas={sinCupos}
+            onExcluir={(d) =>
+              cambiarMedico(m.profesional.id, (x) => ({
+                ...x,
+                fechasExcluidas: x.fechasExcluidas.includes(d) ? x.fechasExcluidas.filter((f) => f !== d) : [...x.fechasExcluidas, d].sort(),
+              }))
+            }
+            onDuracion={() => setDialogo({ tipo: 'duracionMedico', profesionalId: m.profesional.id })}
+            onPersonalizar={() => setDialogo({ tipo: 'personalizar', profesionalId: m.profesional.id })}
+            onQuitar={() => setMedicos((ms) => ms.filter((x) => x.profesional.id !== m.profesional.id))}
+          />
+        ))}
+      </div>
+
+      {vigente && <ResultadoCalculo resultado={vigente.resultado} creando={crear.isPending} onCrear={() => crear.mutate(vigente.body)} />}
+
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-borde bg-superficie px-4 py-3 sm:px-5">
         <Button type="submit" variant={vigente ? 'contorno' : 'primario'} cargando={calcular.isPending}>
           Calcular agenda
         </Button>
@@ -338,6 +440,8 @@ export function ConstructorAgenda() {
         <DialogoPersonalizar
           medico={medicoDialogo}
           fechas={fechas}
+          fechasSinCupos={sinCupos}
+          nombreHorario={horarioDe(medicoDialogo.profesional.id, listaHorarios)?.nombre}
           bloquesHorario={horarioDe(medicoDialogo.profesional.id, listaHorarios)?.bloques ?? []}
           duracion={medicoDialogo.duracionMinutos ?? duracion}
           onCerrar={() => setDialogo(undefined)}
@@ -351,20 +455,158 @@ export function ConstructorAgenda() {
   );
 }
 
-function Opcion({ icono, titulo, valor, onClick, disabled }: { icono: ReactNode; titulo: string; valor: string; onClick: () => void; disabled?: boolean }) {
+/** Round icon button with its current value beside it; the label carries the full meaning. */
+function Opcion({ icono, etiqueta, valor, onClick, disabled }: { icono: ReactNode; etiqueta: string; valor: string; onClick: () => void; disabled?: boolean }) {
   return (
     <button
       type="button"
+      aria-label={etiqueta}
+      title={etiqueta}
       onClick={onClick}
       disabled={disabled}
-      className="flex min-h-14 items-center gap-3 rounded-xl border border-borde px-3 py-2 text-left transition-colors hover:border-primario hover:bg-primario-tenue focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+      className="group flex items-center gap-3 rounded-full pr-2 text-left text-xs text-texto-suave transition-colors hover:text-primario focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
     >
-      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primario-tenue text-primario">{icono}</span>
-      <span className="flex min-w-0 flex-col">
-        <span className="text-xs text-texto-suave">{titulo}:</span>{' '}
-        <span className="text-sm font-semibold">{valor}</span>
+      <span className="grid size-11 shrink-0 place-items-center rounded-full border border-borde bg-superficie text-primario transition-colors group-hover:border-primario group-hover:bg-primario-tenue">
+        {icono}
       </span>
+      <span className="whitespace-nowrap">{valor}</span>
     </button>
+  );
+}
+
+function CalendarioRango({
+  mes,
+  desde,
+  hasta,
+  seleccionandoHasta,
+  onMes,
+  onSeleccionandoHasta,
+  onDesde,
+  onHasta,
+  onCerrar,
+}: {
+  mes: string;
+  desde: string;
+  hasta: string;
+  seleccionandoHasta: boolean;
+  onMes: (mes: string) => void;
+  onSeleccionandoHasta: (seleccionando: boolean) => void;
+  onDesde: (fecha: string) => void;
+  onHasta: (fecha: string) => void;
+  onCerrar: () => void;
+}) {
+  const segundoMes = sumarMes(mes, 1);
+  const festivos = [...new Set([mes.slice(0, 4), segundoMes.slice(0, 4)])]
+    .flatMap((anio) => festivosDe(Number(anio)))
+    .filter((f) => f.fecha.slice(0, 7) === mes || f.fecha.slice(0, 7) === segundoMes);
+
+  function seleccionar(fecha: string) {
+    if (!seleccionandoHasta) {
+      onDesde(fecha);
+      onHasta('');
+      onSeleccionandoHasta(true);
+      return;
+    }
+    if (fecha < desde) {
+      onDesde(fecha);
+      onHasta('');
+      return;
+    }
+    onHasta(fecha);
+    onSeleccionandoHasta(false);
+    onCerrar();
+  }
+
+  return (
+    <div role="group" aria-label="Calendario del periodo" onKeyDown={(e) => { if (e.key === 'Escape') onCerrar(); }} className="@container absolute left-0 right-0 top-full z-30 mt-2 max-h-[70vh] overflow-y-auto rounded-2xl border border-borde bg-superficie p-4 shadow-xl sm:p-5">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <p className="text-sm font-medium">{seleccionandoHasta ? 'Selecciona la fecha final' : 'Selecciona la fecha inicial'}</p>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label="Mes anterior"
+            onClick={() => onMes(sumarMes(mes, -1))}
+            className="grid size-9 place-items-center rounded-full border border-borde text-texto-suave hover:bg-primario-tenue focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none"
+          >
+            <ChevronLeft aria-hidden className="size-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Mes siguiente"
+            onClick={() => onMes(sumarMes(mes, 1))}
+            className="grid size-9 place-items-center rounded-full border border-borde text-texto-suave hover:bg-primario-tenue focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none"
+          >
+            <ChevronRight aria-hidden className="size-4" />
+          </button>
+        </div>
+      </div>
+
+      <div className="grid gap-5 @min-[36rem]:grid-cols-2">
+        {[mes, segundoMes].map((mesActual) => {
+          const [anio, numero] = mesActual.split('-').map(Number);
+          const dias = new Date(Date.UTC(anio, numero, 0)).getUTCDate();
+          const espacios = (new Date(Date.UTC(anio, numero - 1, 1)).getUTCDay() + 6) % 7;
+          return (
+            <section key={mesActual} aria-label={etiquetaMes(mesActual)}>
+              <h3 className="mb-3 text-center text-sm font-semibold capitalize">{etiquetaMes(mesActual)}</h3>
+              <div className="mb-1 grid grid-cols-7 text-center text-[11px] font-medium text-texto-suave">
+                {DIA_LARGO.map((dia) => <span key={dia}>{dia}</span>)}
+              </div>
+              <div className="grid grid-cols-7 gap-y-1">
+                {Array.from({ length: espacios }, (_, i) => <span key={`vacio-${i}`} aria-hidden className="size-9" />)}
+                {Array.from({ length: dias }, (_, i) => {
+                  const fecha = fechaDeMes(mesActual, i + 1);
+                  const festivo = festivoEn(fecha);
+                  const finDeSemana = diaSemanaDe(fecha) > 5;
+                  const seleccionado = fecha === desde || fecha === hasta;
+                  const enRango = Boolean(desde && hasta && fecha > desde && fecha < hasta);
+                  return (
+                    <button
+                      key={fecha}
+                      type="button"
+                      aria-label={`${i + 1}${festivo ? `, ${festivo.nombre}` : finDeSemana ? ', fin de semana' : ''}`}
+                      aria-pressed={seleccionado}
+                      title={festivo?.nombre ?? (finDeSemana ? 'Fin de semana' : undefined)}
+                      onClick={() => seleccionar(fecha)}
+                      className={`relative mx-auto grid size-9 place-items-center rounded-full text-xs transition-colors focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none ${
+                        seleccionado
+                          ? 'bg-primario font-semibold text-primario-contraste'
+                          : festivo
+                            ? 'border border-amber-400 bg-amber-50 font-medium text-amber-800 hover:bg-amber-100'
+                            : finDeSemana
+                              ? 'border border-dashed border-peligro/50 text-peligro hover:bg-peligro/10'
+                              : enRango
+                                ? 'rounded-lg bg-primario-tenue text-primario'
+                                : 'text-texto hover:bg-fondo'
+                      }`}
+                    >
+                      {i + 1}
+                      {festivo && !seleccionado && <span aria-hidden className="absolute bottom-1 size-1 rounded-full bg-amber-500" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+
+      <div className="mt-4 border-t border-borde pt-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-texto-suave">
+          <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full bg-primario" /> Rango seleccionado</span>
+          <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full bg-amber-400" /> Festivo</span>
+          <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full border border-dashed border-peligro" /> Fin de semana</span>
+        </div>
+        {festivos.length > 0 && (
+          <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-amber-950">
+            <p className="text-xs font-semibold">Festivos visibles</p>
+            <p className="mt-1 text-xs leading-5">
+              {festivos.map((f) => `${etiquetaDia(f.fecha)} · ${f.nombre}`).join('  ·  ')}
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -406,76 +648,151 @@ function TarjetaMedico({
         medico: { duracionMinutos: medico.duracionMinutos, dias: medico.dias },
       })
     : [];
-  const etiquetaHorario = !horario ? 'Sin horario laboral' : horario.profesionalId ? `Horario particular: ${horario.nombre}` : 'Horario de sede';
+
+  const [verTodas, setVerTodas] = useState(false);
+  const ocultas = verTodas ? 0 : Math.max(0, plan.length - FECHAS_VISIBLES);
+  const activas = plan.filter((d) => !medico.fechasExcluidas.includes(d.fecha)).length;
+  const datos = [p.registroRethus, p.especialidad ?? p.profesion].filter(Boolean).join(' · ');
+  /** Highlighted with a check when this agenda changes it for the doctor. */
+  const icono = (ajustado: boolean) =>
+    `relative grid size-10 shrink-0 place-items-center rounded-full border text-primario transition-colors hover:bg-primario-tenue focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
+      ajustado ? 'border-primario/50 bg-primario-tenue shadow-[0_0_0_3px] shadow-primario/10' : 'border-borde bg-superficie'
+    }`;
+  const marca = (
+    <span title="Ajustado para esta agenda" className="absolute -top-1 -right-1 grid size-4 place-items-center rounded-full bg-primario text-primario-contraste ring-2 ring-superficie">
+      <Check aria-hidden className="size-2.5" strokeWidth={3.5} />
+    </span>
+  );
+  const personalizado = medico.dias.length > 0;
+  const duracionPropia = medico.duracionMinutos !== undefined;
 
   return (
-    <section aria-labelledby={id} className="rounded-xl border border-borde">
-      <header className="flex flex-wrap items-start gap-3 px-3 py-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primario-tenue text-primario">
+    <section
+      aria-labelledby={id}
+      className="grid items-start gap-4 rounded-2xl border border-borde bg-superficie p-4 shadow-sm lg:grid-cols-[minmax(13rem,0.8fr)_minmax(0,3fr)_auto]"
+    >
+      <div className="flex min-w-0 items-start gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primario-tenue text-primario">
           <Stethoscope aria-hidden className="size-4" />
         </span>
-        <div className="min-w-0 flex-1">
-          <h4 id={id} className="font-semibold">
+        <div className="min-w-0">
+          <h4 id={id} className="font-semibold uppercase">
             {p.nombre}
           </h4>
-          <p className="text-xs text-texto-suave">{[p.especialidad ?? p.profesion, p.registroRethus && `ReTHUS ${p.registroRethus}`].filter(Boolean).join(' · ')}</p>
-          <p className={`mt-1 text-xs font-medium ${horario ? 'text-primario' : 'text-advertencia'}`}>{etiquetaHorario}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-1">
-          <Button variant="contorno" className="min-h-9 px-3" onClick={onDuracion}>
-            <Clock aria-hidden className="size-4" />
-            <span>Minutos por consulta: {medico.duracionMinutos !== undefined ? `${medico.duracionMinutos} min` : `General (${duracionGeneral} min)`}</span>
-          </Button>
-          <Button variant="contorno" className="min-h-9 px-3" onClick={onPersonalizar} disabled={!hayFechas}>
-            <CalendarCog aria-hidden className="size-4" />
-            Personalizar fechas y horas
-          </Button>
-          <Button variant="fantasma" className="min-h-9 px-2" aria-label={`Quitar ${p.nombre}`} onClick={onQuitar}>
-            <Trash2 aria-hidden className="size-4" />
-          </Button>
-        </div>
-      </header>
-      <div className="border-t border-borde px-3 py-3">
-        <p className="mb-2 text-xs font-medium text-texto-suave">Fechas y horas en el periodo</p>
-        {plan.length === 0 ? (
-          <p className="text-sm text-texto-suave">
-            {horario ? 'Sin fechas con horario en el periodo.' : 'Personalice fechas y horas para crearle cupos.'}
+          {datos && <p className="mt-0.5 text-sm text-texto-suave uppercase">{datos}</p>}
+          <p className={`mt-1 flex items-center gap-1.5 text-xs ${horario ? 'text-texto-suave' : 'font-medium text-advertencia'}`}>
+            <Clock aria-hidden className="size-3.5 shrink-0" />
+            {!horario ? 'Sin horario laboral' : horario.profesionalId ? `Horario particular: ${horario.nombre}` : 'Horario de sede'}
           </p>
+        </div>
+      </div>
+
+      <div className="min-w-0 rounded-xl border border-borde bg-fondo/40 p-3">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="flex items-center gap-2 text-xs font-semibold">
+            <CalendarCog aria-hidden className="size-4 text-primario" />
+            Fechas y horas en el periodo
+          </p>
+          {plan.length > 0 && (
+            <span className="rounded-full border border-borde bg-superficie px-2.5 py-0.5 text-xs text-texto-suave">
+              {activas} {activas === 1 ? 'fecha activa' : 'fechas activas'}
+            </span>
+          )}
+        </div>
+        {plan.length === 0 ? (
+          <p className="text-sm text-texto-suave">{horario ? 'Sin fechas con horario en el periodo.' : 'Personalice fechas y horas para crearle cupos.'}</p>
         ) : (
-          <ul role="list" className="flex flex-wrap gap-2">
-            {plan.map((d) => {
+          <>
+          <ul role="list" className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-2">
+            {plan.slice(0, plan.length - ocultas).map((d) => {
               const excluida = medico.fechasExcluidas.includes(d.fecha);
               const etiqueta = etiquetaDia(d.fecha);
               return (
                 <li
                   key={d.fecha}
-                  className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs ${excluida ? 'border-dashed border-borde text-texto-suave' : 'border-borde bg-fondo'}`}
+                  className={`flex items-start gap-2 rounded-lg border p-2.5 text-xs ${excluida ? 'border-peligro/30 bg-peligro/5' : 'border-borde bg-superficie'}`}
                 >
-                  <span className={`font-semibold ${excluida ? 'line-through' : ''}`}>{etiqueta}</span>
-                  {!excluida && (
-                    <>
-                      {d.bloques.map((b) => (
-                        <span key={b.horaInicio} className="tabular-nums">
-                          {tramo(b)}
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className={`font-semibold capitalize ${excluida ? 'text-peligro' : ''}`}>{etiqueta}</span>
+                      {excluida && (
+                        <span className="flex items-center gap-1 text-peligro">
+                          <CalendarX2 aria-hidden className="size-3.5" />
+                          Excluida
                         </span>
-                      ))}
-                      <span className="text-texto-suave">{d.duracionMinutos} min</span>
-                      {d.personalizado && <span className="rounded-full bg-primario-tenue px-1.5 py-0.5 font-medium text-primario">Personalizado</span>}
-                    </>
-                  )}
+                      )}
+                      {!excluida && d.personalizado && (
+                        <span title={`${d.duracionMinutos} min por consulta`} className="rounded-full bg-primario-tenue px-1.5 py-0.5 font-medium text-primario">
+                          Personalizado
+                        </span>
+                      )}
+                    </p>
+                    <p className={`mt-1 flex items-start gap-1.5 tabular-nums ${excluida ? 'text-peligro/80 line-through' : 'text-texto'}`}>
+                      <Clock aria-hidden className={`mt-px size-3.5 shrink-0 ${excluida ? '' : 'text-primario'}`} />
+                      <span>
+                        {d.bloques.map((b, i) => (
+                          <span key={b.horaInicio}>
+                            {i > 0 && <span aria-hidden> · </span>}
+                            <span>{tramo(b)}</span>
+                          </span>
+                        ))}
+                      </span>
+                    </p>
+                  </div>
                   <button
                     type="button"
                     aria-label={`${excluida ? 'Incluir' : 'Excluir'} ${etiqueta}`}
+                    title={excluida ? 'Incluir fecha' : 'Excluir fecha'}
                     onClick={() => onExcluir(d.fecha)}
-                    className="rounded-md px-1 font-medium text-primario hover:underline focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none"
+                    className={`grid size-8 shrink-0 place-items-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none ${
+                      excluida ? 'text-primario hover:bg-primario-tenue' : 'text-peligro hover:bg-peligro/10'
+                    }`}
                   >
-                    {excluida ? 'Incluir' : 'Excluir'}
+                    {excluida ? <CalendarCheck aria-hidden className="size-4" /> : <CalendarX2 aria-hidden className="size-4" />}
                   </button>
                 </li>
               );
             })}
           </ul>
+          {plan.length > FECHAS_VISIBLES && (
+            <button
+              type="button"
+              aria-expanded={verTodas}
+              onClick={() => setVerTodas((v) => !v)}
+              className="mt-2 inline-flex items-center gap-1 rounded-md px-1 text-xs font-semibold text-primario hover:underline focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none"
+            >
+              {verTodas ? 'Ver menos' : `Ver ${ocultas} ${ocultas === 1 ? 'fecha más' : 'fechas más'}`}
+              <ChevronDown aria-hidden className={`size-3.5 transition-transform ${verTodas ? 'rotate-180' : ''}`} />
+            </button>
+          )}
+          </>
         )}
+      </div>
+
+      <div className="flex items-center gap-2 lg:pt-1">
+        <button type="button" className={icono(personalizado)} aria-label="Personalizar fechas y horas" title="Personalizar fechas y horas" onClick={onPersonalizar} disabled={!hayFechas}>
+          <CalendarCog aria-hidden className="size-4" />
+          {personalizado && marca}
+        </button>
+        <button
+          type="button"
+          className={icono(duracionPropia)}
+          aria-label={`Minutos por consulta: ${medico.duracionMinutos !== undefined ? `${medico.duracionMinutos} min` : `General (${duracionGeneral} min)`}`}
+          title={`Minutos por consulta: ${medico.duracionMinutos ?? duracionGeneral} min`}
+          onClick={onDuracion}
+        >
+          <Timer aria-hidden className="size-4" />
+          {duracionPropia && marca}
+        </button>
+        <button
+          type="button"
+          aria-label={`Quitar ${p.nombre}`}
+          title="Quitar médico"
+          onClick={onQuitar}
+          className="grid size-10 shrink-0 place-items-center rounded-full text-peligro transition-colors hover:bg-peligro/10 focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none"
+        >
+          <Trash2 aria-hidden className="size-4" />
+        </button>
       </div>
     </section>
   );
@@ -484,30 +801,74 @@ function TarjetaMedico({
 function ResultadoCalculo({ resultado, creando, onCrear }: { resultado: Calculo; creando: boolean; onCrear: () => void }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="rv-appear mx-4 mb-5 rounded-xl border border-primario/30 bg-primario-tenue/40 sm:mx-5">
-      <header className="flex flex-wrap items-center gap-3 px-4 py-3">
-        <div className="flex-1">
-          <h3 id={id} className="text-sm font-medium">
-            Resultado del cálculo
+    <section aria-labelledby={id} className="rv-appear rounded-2xl border border-borde bg-superficie shadow-sm">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-borde p-4 sm:p-5">
+        <div className="min-w-0">
+          <h3 id={id} className="flex items-center gap-2 text-sm font-semibold text-primario">
+            <CalendarCheck aria-hidden className="size-4" /> Resultado del cálculo
           </h3>
-          <p className="text-2xl font-semibold tracking-tight tabular-nums">{`${resultado.cupos} ${resultado.cupos === 1 ? 'cupo' : 'cupos'}`}</p>
-          <p className="text-xs text-texto-suave">Se omiten los cupos que ya existen o se cruzan con otros, los bloqueos y las horas pasadas.</p>
+          <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">{`${resultado.cupos} ${resultado.cupos === 1 ? 'cupo' : 'cupos'}`}</p>
+          <p className="mt-1 max-w-2xl text-xs leading-relaxed text-texto-suave">Se omiten los cupos que ya existen o se cruzan con otros del médico (presenciales o de teleconsulta), los bloqueos y las horas pasadas.</p>
         </div>
-        <Button onClick={onCrear} cargando={creando} disabled={resultado.cupos === 0}>
+        <Button type="button" onClick={onCrear} cargando={creando} disabled={resultado.cupos === 0}>
           Crear agenda
         </Button>
       </header>
-      <ul role="list" className="divide-y divide-borde border-t border-borde text-sm">
+      <ul role="list" className="grid gap-3 p-4 md:grid-cols-2 sm:p-5">
         {resultado.detalle.map((d) => (
-          <li key={d.profesionalId} className="flex flex-col gap-1 px-4 py-2">
-            <div className="flex flex-wrap items-center gap-x-3">
-              <span className="font-medium">{d.nombre}</span>
-              <span className={d.sinHorario ? 'text-advertencia' : 'text-texto-suave'}>{d.sinHorario ? 'Sin horario laboral' : (d.horario ?? 'Fechas personalizadas')}</span>
-              <span className="ml-auto font-semibold tabular-nums">Total: {d.cupos}</span>
-            </div>
-            {d.porFecha.length > 0 && (
-              <p className="text-xs text-texto-suave tabular-nums">{d.porFecha.map((f) => `${etiquetaDia(f.fecha)}: ${f.cupos}`).join(' · ')}</p>
-            )}
+          <li key={d.profesionalId} className="min-w-0">
+            <details className="group h-full rounded-xl border border-borde bg-fondo/40 open:bg-superficie">
+              <summary className="flex cursor-pointer list-none items-center gap-3 p-4 focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primario-tenue text-primario"><Stethoscope aria-hidden className="size-4" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{d.nombre}</span>
+                  <span className={`mt-0.5 block truncate text-xs ${d.sinHorario ? 'text-advertencia' : 'text-texto-suave'}`}>
+                    {d.sinHorario ? 'Sin horario laboral' : (d.horario ?? 'Fechas personalizadas')}
+                  </span>
+                  <span className="mt-1 block text-xs text-texto-suave">{d.porFecha.length} {d.porFecha.length === 1 ? 'fecha' : 'fechas'} con cupos</span>
+                </span>
+                <span className="text-right">
+                  <span className="block text-xl font-semibold tabular-nums">{d.cupos}</span>
+                  <span className="block text-xs text-texto-suave">{d.cupos === 1 ? 'cupo' : 'cupos'}</span>
+                </span>
+                <ChevronDown aria-hidden className="size-4 shrink-0 text-texto-suave transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="border-t border-borde p-4">
+                <p className="mb-2 text-xs font-semibold text-texto-suave">Cupos por fecha</p>
+                {d.porFecha.length === 0 ? (
+                  <p className="text-sm text-texto-suave">Sin cupos disponibles en este periodo.</p>
+                ) : (
+                  <ul role="list" className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2">
+                    {d.porFecha.map((f) => (
+                      <li key={f.fecha} className="min-w-0">
+                        <details className="group/fecha rounded-lg border border-borde bg-superficie open:border-primario/50">
+                          <summary className="flex cursor-pointer list-none items-start justify-between gap-2 rounded-lg px-3 py-2 text-xs hover:bg-primario-tenue/40 focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+                            <span>
+                              <span className="block font-medium capitalize">{etiquetaDia(f.fecha)}</span>
+                              <span className="mt-1 block font-semibold tabular-nums text-primario">{f.cupos} {f.cupos === 1 ? 'cupo' : 'cupos'}</span>
+                            </span>
+                            <ChevronDown aria-hidden className="mt-1 size-3.5 shrink-0 text-texto-suave transition-transform group-open/fecha:rotate-180" />
+                          </summary>
+                          <div className="border-t border-borde px-2 py-2">
+                            {!f.horas?.length ? (
+                              <p className="px-1 text-xs text-texto-suave">{f.horas ? 'Sin horarios disponibles.' : 'Detalle de horarios no disponible.'}</p>
+                            ) : (
+                              <ul aria-label={`Horarios del ${etiquetaDia(f.fecha)}`} className="grid max-h-40 grid-cols-1 gap-1.5 overflow-y-auto sm:grid-cols-2">
+                                {f.horas.map((h) => (
+                                  <li key={h.inicio} className="rounded-md bg-primario-tenue/50 px-2 py-1.5 text-center text-xs font-medium tabular-nums text-texto">
+                                    {horaBogota(h.inicio)}–{horaBogota(h.fin)}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        </details>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </details>
           </li>
         ))}
       </ul>
@@ -660,6 +1021,8 @@ interface Borrador {
 function DialogoPersonalizar({
   medico,
   fechas,
+  fechasSinCupos,
+  nombreHorario,
   bloquesHorario,
   duracion,
   onCerrar,
@@ -667,6 +1030,9 @@ function DialogoPersonalizar({
 }: {
   medico: MedicoElegido;
   fechas: string[];
+  /** Dates without slots for every doctor of this agenda. */
+  fechasSinCupos: string[];
+  nombreHorario?: string;
   bloquesHorario: (BloqueDia & { diaSemana: number })[];
   duracion: number;
   onCerrar: () => void;
@@ -676,21 +1042,28 @@ function DialogoPersonalizar({
     Object.fromEntries(medico.dias.map((d) => [d.fecha, { bloques: d.bloques, minutos: String(d.duracionMinutos ?? duracion) }])),
   );
   const [fecha, setFecha] = useState(fechas[0]);
+  const [mes, setMes] = useState(fechas[0].slice(0, 7));
   const [errores, setErrores] = useState<Record<string, { bloques?: string; minutos?: string }>>({});
+  const meses = [...new Set(fechas.map((d) => d.slice(0, 7)))];
 
   const delHorario = (d: string) =>
     bloquesHorario
       .filter((b) => b.diaSemana === diaSemanaDe(d))
       .map(({ horaInicio, horaFin }) => ({ horaInicio, horaFin }))
       .sort((a, b) => a.horaInicio.localeCompare(b.horaInicio));
+  const excluida = (d: string) => fechasSinCupos.includes(d) || medico.fechasExcluidas.includes(d);
   const actual: Borrador = borrador[fecha] ?? { bloques: delHorario(fecha), minutos: String(duracion) };
   const editar = (cambio: Partial<Borrador>) => {
     setBorrador((b) => ({ ...b, [fecha]: { ...actual, ...cambio } }));
     setErrores((e) => ({ ...e, [fecha]: {} }));
   };
   const restablecerDia = () => {
-    setBorrador(({ [fecha]: _, ...resto }) => resto);
+    setBorrador((b) => Object.fromEntries(Object.entries(b).filter(([d]) => d !== fecha)));
     setErrores((e) => ({ ...e, [fecha]: {} }));
+  };
+  const elegir = (d: string) => {
+    setFecha(d);
+    setMes(d.slice(0, 7));
   };
 
   function aplicar() {
@@ -713,112 +1086,203 @@ function DialogoPersonalizar({
     }
     setErrores(err);
     const primera = Object.keys(err)[0];
-    if (primera) return setFecha(primera);
+    if (primera) return elegir(primera);
     onAplicar(dias);
   }
 
+  const modificadas = Object.keys(borrador).length;
   const e = errores[fecha] ?? {};
+  const [anio, numeroMes] = mes.split('-').map(Number);
+  const diasDelMes = new Date(Date.UTC(anio, numeroMes, 0)).getUTCDate();
+  const vacios = diaSemanaDe(`${mes}-01`) - 1;
+  const posicion = meses.indexOf(mes);
+  const navegar = 'grid size-9 place-items-center rounded-xl border border-borde bg-superficie text-texto-suave transition-colors hover:bg-primario-tenue hover:text-primario focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40';
+
   return (
     <Dialogo
       titulo="Personalizar fechas y horas"
-      descripcion={`${medico.profesional.nombre}. Los cambios se aplican únicamente a las fechas seleccionadas de esta agenda. El horario predeterminado del médico no se modifica.`}
-      ancho="max-w-3xl"
+      icono={<CalendarCog className="size-5" />}
+      descripcion={`Ajusta días específicos de ${medico.profesional.nombre} únicamente para esta agenda.`}
+      ancho="max-w-5xl"
       onCerrar={onCerrar}
       pie={
         <>
-          <Button variant="fantasma" className="mr-auto" onClick={() => setBorrador({})}>
-            Restablecer todo
-          </Button>
-          <Button variant="contorno" onClick={onCerrar}>
-            Cancelar
-          </Button>
+          <div className="mr-auto flex items-center gap-3">
+            <Button variant="fantasma" className="text-texto-suave" onClick={() => setBorrador({})} disabled={modificadas === 0}>
+              <RotateCcw aria-hidden className="size-4" />
+              Restablecer todo
+            </Button>
+            <span className="rounded-full border border-borde px-2.5 py-1 text-xs text-texto-suave">
+              {modificadas} {modificadas === 1 ? 'fecha modificada' : 'fechas modificadas'}
+            </span>
+          </div>
           <Button onClick={aplicar}>Aplicar a esta agenda</Button>
         </>
       }
     >
-      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]">
-        <div role="group" aria-label="Fechas del periodo" className="grid grid-cols-7 gap-1.5 self-start">
-          {DIA_CORTO.map((d) => (
-            <span key={d} aria-hidden className="text-center text-xs font-medium text-texto-suave">
-              {d}
-            </span>
-          ))}
-          {Array.from({ length: diaSemanaDe(fechas[0]) - 1 }, (_, i) => (
-            <span key={`vacio-${i}`} />
-          ))}
-          {fechas.map((d) => {
-            const personalizado = Boolean(borrador[d]);
-            const elegido = d === fecha;
-            return (
-              <button
-                key={d}
-                type="button"
-                aria-pressed={elegido}
-                aria-label={etiquetaDia(d)}
-                onClick={() => setFecha(d)}
-                className={`relative flex min-h-11 flex-col items-center justify-center rounded-lg border text-sm transition-colors focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none ${
-                  elegido ? 'border-primario bg-primario text-primario-contraste' : errores[d]?.bloques || errores[d]?.minutos ? 'border-peligro' : 'border-borde hover:bg-primario-tenue'
-                }`}
-              >
-                <span className="font-semibold tabular-nums">{Number(d.slice(8))}</span>
-                <span className={`text-[10px] ${elegido ? '' : 'text-texto-suave'}`}>{MES_CORTO[Number(d.slice(5, 7)) - 1]}</span>
-                {personalizado && <span aria-hidden className={`absolute top-1 right-1 size-1.5 rounded-full ${elegido ? 'bg-primario-contraste' : 'bg-primario'}`} />}
-              </button>
-            );
-          })}
-        </div>
+      <div className="flex flex-col gap-4 py-1">
+        <p className="rounded-xl border border-primario/20 bg-primario-tenue/50 px-4 py-3 text-sm">
+          Los cambios se aplican únicamente a las fechas seleccionadas de esta agenda. El horario predeterminado
+          {nombreHorario ? ` “${nombreHorario}”` : ''} no se modifica.
+        </p>
 
-        <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-2">
-            <p className="font-semibold">{etiquetaDia(fecha)}</p>
-            <Button variant="fantasma" className="min-h-8 px-2" onClick={restablecerDia} disabled={!borrador[fecha]}>
-              Restablecer día
-            </Button>
-          </div>
-          <div className="flex flex-col gap-2">
-            {actual.bloques.length === 0 && <p className="text-sm text-texto-suave">Sin bloques: no tendrá cupos este día.</p>}
-            {actual.bloques.map((b, i) => (
-              <div key={i} className="flex items-end gap-2">
-                <Field
-                  label={`Desde (bloque ${i + 1})`}
-                  type="time"
-                  value={b.horaInicio}
-                  onChange={(ev) => editar({ bloques: actual.bloques.map((x, j) => (j === i ? { ...x, horaInicio: ev.target.value } : x)) })}
-                />
-                <Field
-                  label={`Hasta (bloque ${i + 1})`}
-                  type="time"
-                  value={b.horaFin}
-                  onChange={(ev) => editar({ bloques: actual.bloques.map((x, j) => (j === i ? { ...x, horaFin: ev.target.value } : x)) })}
-                />
-                <Button variant="fantasma" className="px-2" aria-label={`Quitar bloque ${i + 1}`} onClick={() => editar({ bloques: actual.bloques.filter((_, j) => j !== i) })}>
-                  <Trash2 aria-hidden className="size-4" />
+        <div className="grid items-start gap-4 md:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+          <section className="rounded-2xl border border-borde bg-fondo/40 p-4">
+            <h3 className="font-semibold">Selecciona una fecha</h3>
+            <p className="mt-1 text-xs text-texto-suave">Revisa festivos y personaliza las horas del día.</p>
+            <div className="mt-4 flex items-center justify-between gap-2">
+              <button type="button" aria-label="Mes anterior" className={navegar} disabled={posicion <= 0} onClick={() => setMes(meses[posicion - 1])}>
+                <ChevronLeft aria-hidden className="size-4" />
+              </button>
+              <p className="font-semibold">
+                {MES_LARGO[numeroMes - 1].replace(/^./, (c) => c.toUpperCase())} de {anio}
+              </p>
+              <button type="button" aria-label="Mes siguiente" className={navegar} disabled={posicion >= meses.length - 1} onClick={() => setMes(meses[posicion + 1])}>
+                <ChevronRight aria-hidden className="size-4" />
+              </button>
+            </div>
+            <div role="group" aria-label="Fechas del periodo" className="mt-3 grid grid-cols-7 gap-y-1.5 text-center text-sm">
+              {DIA_CORTO.map((d) => (
+                <span key={d} aria-hidden className="pb-1 text-xs font-medium text-texto-suave capitalize">
+                  {d}
+                </span>
+              ))}
+              {Array.from({ length: vacios }, (_, i) => (
+                <span key={`vacio-${i}`} />
+              ))}
+              {Array.from({ length: diasDelMes }, (_, i) => {
+                const d = `${mes}-${String(i + 1).padStart(2, '0')}`;
+                if (!fechas.includes(d)) {
+                  return (
+                    <span key={d} aria-hidden className="grid h-10 place-items-center text-texto-suave/60">
+                      {i + 1}
+                    </span>
+                  );
+                }
+                const elegido = d === fecha;
+                const sinCupos = excluida(d);
+                const sinAtencion = !sinCupos && !borrador[d] && delHorario(d).length === 0;
+                const conError = Boolean(errores[d]?.bloques || errores[d]?.minutos);
+                const estilo = elegido
+                  ? 'border-2 border-primario font-semibold text-primario'
+                  : conError
+                    ? 'border border-peligro font-semibold text-peligro'
+                    : sinCupos
+                      ? 'border border-dashed border-peligro/50 bg-peligro/5 text-peligro'
+                      : sinAtencion
+                        ? 'border border-borde text-texto-suave'
+                        : 'font-semibold text-texto hover:bg-primario-tenue';
+                return (
+                  <span key={d} className="grid place-items-center">
+                    <button
+                      type="button"
+                      aria-pressed={elegido}
+                      aria-label={etiquetaDia(d)}
+                      onClick={() => elegir(d)}
+                      className={`relative grid size-10 place-items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none ${estilo}`}
+                    >
+                      {i + 1}
+                      <span aria-hidden className="absolute bottom-1 flex gap-0.5">
+                        {borrador[d] && <i className="size-1 rounded-full bg-primario" />}
+                        {festivoEn(d) && <i className="size-1 rounded-full bg-amber-500" />}
+                      </span>
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
+            <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 border-t border-borde pt-3 text-xs text-texto-suave">
+              <span className="inline-flex items-center gap-1.5">
+                <i className="size-2 rounded-full bg-primario" /> Personalizada
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <i className="size-2 rounded-full bg-amber-500" /> Festivo
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <CalendarX2 aria-hidden className="size-3.5 text-peligro" /> Excluida
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <i className="size-2.5 rounded-full border border-texto-suave" /> Sin atención
+              </span>
+            </div>
+          </section>
+
+          <section className="flex flex-col gap-5 rounded-2xl border border-borde p-4 sm:p-5">
+            <div>
+              <h3 className="text-lg font-semibold capitalize">{fechaLarga(fecha)}</h3>
+              <p className="mt-0.5 text-xs text-texto-suave">
+                {borrador[fecha] ? 'Personalizado para esta agenda' : 'Horario predeterminado para este día'}
+                {festivoEn(fecha) && ` · Festivo: ${festivoEn(fecha)?.nombre}`}
+              </p>
+              {excluida(fecha) && <p className="mt-2 text-xs text-peligro">Esta fecha está excluida: no tendrá cupos aunque la personalices.</p>}
+            </div>
+
+            <div className="flex flex-col gap-3">
+              <h4 className="text-sm font-semibold">Horas de atención</h4>
+              {actual.bloques.length === 0 && <p className="text-sm text-texto-suave">Sin bloques: no tendrá cupos este día.</p>}
+              {actual.bloques.map((b, i) => (
+                <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-3">
+                  <Field
+                    label="Desde"
+                    aria-label={`Desde (bloque ${i + 1})`}
+                    type="time"
+                    value={b.horaInicio}
+                    onChange={(ev) => editar({ bloques: actual.bloques.map((x, j) => (j === i ? { ...x, horaInicio: ev.target.value } : x)) })}
+                  />
+                  <Field
+                    label="Hasta"
+                    aria-label={`Hasta (bloque ${i + 1})`}
+                    type="time"
+                    value={b.horaFin}
+                    onChange={(ev) => editar({ bloques: actual.bloques.map((x, j) => (j === i ? { ...x, horaFin: ev.target.value } : x)) })}
+                  />
+                  <button
+                    type="button"
+                    aria-label={`Quitar bloque ${i + 1}`}
+                    title="Quitar bloque"
+                    onClick={() => editar({ bloques: actual.bloques.filter((_, j) => j !== i) })}
+                    className="grid size-10 place-items-center rounded-xl text-peligro transition-colors hover:bg-peligro/10 focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none"
+                  >
+                    <Trash2 aria-hidden className="size-4" />
+                  </button>
+                </div>
+              ))}
+              {e.bloques && <p className="text-sm text-peligro">{e.bloques}</p>}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Button variant="fantasma" className="text-texto-suave" onClick={restablecerDia} disabled={!borrador[fecha]}>
+                  <RotateCcw aria-hidden className="size-4" />
+                  Restablecer día
+                </Button>
+                <Button
+                  variant="contorno"
+                  disabled={actual.bloques.length >= 12}
+                  onClick={() => editar({ bloques: [...actual.bloques, { horaInicio: actual.bloques.at(-1)?.horaFin ?? '08:00', horaFin: '' }] })}
+                >
+                  <Plus aria-hidden className="size-4" />
+                  Agregar bloque
                 </Button>
               </div>
-            ))}
-            {e.bloques && <p className="text-sm text-peligro">{e.bloques}</p>}
-            <div>
-              <Button
-                variant="contorno"
-                className="min-h-9 px-3"
-                disabled={actual.bloques.length >= 12}
-                onClick={() => editar({ bloques: [...actual.bloques, { horaInicio: actual.bloques.at(-1)?.horaFin ?? '08:00', horaFin: '' }] })}
-              >
-                <Plus aria-hidden className="size-4" /> Bloque
-              </Button>
             </div>
-          </div>
-          <Field
-            label="Minutos por consulta"
-            type="number"
-            inputMode="numeric"
-            min={5}
-            max={240}
-            step={5}
-            value={actual.minutos}
-            onChange={(ev) => editar({ minutos: ev.target.value })}
-            error={e.minutos}
-          />
+
+            <div className="flex flex-col gap-1 border-t border-borde pt-4">
+              <h4 className="text-sm font-semibold">Minutos por consulta</h4>
+              <p className="mb-1 text-xs text-texto-suave">Esta duración se aplicará solo a los cupos de esta fecha.</p>
+              <div className="max-w-44">
+                <Field
+                  label="Minutos por consulta"
+                  className="w-full"
+                  type="number"
+                  inputMode="numeric"
+                  min={5}
+                  max={240}
+                  step={5}
+                  value={actual.minutos}
+                  onChange={(ev) => editar({ minutos: ev.target.value })}
+                  error={e.minutos}
+                />
+              </div>
+            </div>
+          </section>
         </div>
       </div>
     </Dialogo>

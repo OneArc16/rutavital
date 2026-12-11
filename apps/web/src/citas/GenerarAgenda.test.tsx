@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
+import { hoyEnBogota } from '@rutavital/shared';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
@@ -44,7 +45,13 @@ const RESULTADO = {
   duracionMinutos: 20,
   profesionales: 1,
   cupos: 15,
-  detalle: [{ profesionalId: PR1, nombre: 'Juan Álvarez', horario: 'Horario laboral de sede', cupos: 15, sinHorario: false, porFecha: [{ fecha: '2027-01-08', cupos: 15 }] }],
+  detalle: [{ profesionalId: PR1, nombre: 'Juan Álvarez', horario: 'Horario laboral de sede', cupos: 15, sinHorario: false, porFecha: [{
+    fecha: '2027-01-08', cupos: 15,
+    horas: Array.from({ length: 15 }, (_, i) => ({
+      inicio: new Date(Date.parse('2027-01-08T12:00:00Z') + i * 20 * 60_000).toISOString(),
+      fin: new Date(Date.parse('2027-01-08T12:00:00Z') + (i + 1) * 20 * 60_000).toISOString(),
+    })),
+  }] }],
 };
 
 function abrir(extra: Record<string, Ruta> = {}) {
@@ -64,12 +71,18 @@ const cuerpo = (calls: ReturnType<typeof abrir>, key: string) => calls.filter((c
 /** Period Fri 8 – Mon 11 Jan 2027: Sat and Sun have no schedule, Mon 11 is "Reyes Magos". */
 async function preparar(user: ReturnType<typeof userEvent.setup>, medicos = ['Juan']) {
   const form = await screen.findByRole('form', { name: 'Crear agenda' });
-  await user.clear(within(form).getByLabelText('Desde'));
-  await user.type(within(form).getByLabelText('Desde'), '2027-01-08');
-  await user.clear(within(form).getByLabelText('Hasta'));
-  await user.type(within(form).getByLabelText('Hasta'), '2027-01-11');
+  await user.click(within(form).getByRole('button', { name: 'Abrir calendario del periodo' }));
+  const calendario = within(form).getByRole('group', { name: 'Calendario del periodo' });
+  const [anio, mes] = hoyEnBogota().split('-').map(Number);
+  const diferencia = (2027 - anio) * 12 + 1 - mes;
+  for (let i = 0; i < Math.abs(diferencia); i++) {
+    await user.click(within(calendario).getByRole('button', { name: diferencia > 0 ? 'Mes siguiente' : 'Mes anterior' }));
+  }
+  const enero = within(calendario).getByRole('region', { name: 'enero de 2027' });
+  await user.click(within(enero).getByRole('button', { name: '8' }));
+  await user.click(within(enero).getByRole('button', { name: /11.*Reyes Magos/ }));
   for (const m of medicos) {
-    await user.type(within(form).getByRole('combobox', { name: 'Agregar médicos' }), m);
+    await user.type(within(form).getByRole('combobox', { name: 'Buscar médicos' }), m);
     await user.click(within(await screen.findByRole('listbox', { name: 'Médicos de la sede' })).getByRole('option', { name: new RegExp(m) }));
   }
   return form;
@@ -83,7 +96,7 @@ describe('agenda builder (citas T12, S10-S12)', () => {
     const calls = abrir({ 'POST /agendas/calcular': { status: 200, body: RESULTADO } });
     const user = userEvent.setup();
     const form = await preparar(user);
-    expect(within(form).getByText('4 días · del vie 8 ene al lun 11 ene')).toBeInTheDocument();
+    expect(within(form).getByText('Del 8 de enero de 2027 al 11 de enero de 2027 · 4 días')).toBeInTheDocument();
 
     await user.click(within(form).getByRole('button', { name: /Fechas sin cupos/ }));
     const dialogo = screen.getByRole('dialog', { name: 'Fechas sin cupos' });
@@ -105,6 +118,29 @@ describe('agenda builder (citas T12, S10-S12)', () => {
     });
   });
 
+  it('shows a two-month period picker with Colombian holidays', async () => {
+    abrir();
+    const user = userEvent.setup();
+    const form = await preparar(user);
+
+    await user.click(within(form).getByRole('button', { name: 'Abrir calendario del periodo' }));
+
+    const calendario = within(form).getByRole('group', { name: 'Calendario del periodo' });
+    expect(within(form).getAllByRole('button', { name: 'Abrir calendario del periodo' })).toHaveLength(1);
+    expect(calendario).toHaveClass('absolute');
+    expect(within(form).queryByLabelText('Desde')).not.toBeInTheDocument();
+    expect(within(calendario).getByRole('heading', { name: 'enero de 2027' })).toBeInTheDocument();
+    expect(within(calendario).getByRole('heading', { name: 'febrero de 2027' })).toBeInTheDocument();
+    expect(within(calendario).getByRole('button', { name: /11.*Reyes Magos/ })).toBeInTheDocument();
+
+    const enero = within(calendario).getByRole('region', { name: 'enero de 2027' });
+    await user.click(within(enero).getByRole('button', { name: '12' }));
+    await user.click(within(enero).getByRole('button', { name: '16, fin de semana' }));
+    expect(within(form).getByText('12/01/2027')).toBeInTheDocument();
+    expect(within(form).getByText('16/01/2027')).toBeInTheDocument();
+    expect(within(form).getByText('Del 12 de enero de 2027 al 16 de enero de 2027 · 5 días')).toBeInTheDocument();
+  });
+
   it("shows each doctor's dates from their schedule, and keeps per-doctor exclusions and minutes in the agenda", async () => {
     const calls = abrir({ 'POST /agendas/calcular': { status: 200, body: RESULTADO } });
     const user = userEvent.setup();
@@ -119,14 +155,19 @@ describe('agenda builder (citas T12, S10-S12)', () => {
 
     await user.click(within(claudia).getByRole('button', { name: 'Excluir vie 8 ene' }));
     expect(within(claudia).getByRole('button', { name: 'Incluir vie 8 ene' })).toBeInTheDocument();
+    expect(within(claudia).getByText('Excluida')).toBeInTheDocument();
+    expect(within(claudia).getByText('0 fechas activas')).toBeInTheDocument();
+    expect(within(juan).getByText('1 fecha activa')).toBeInTheDocument();
     await user.click(within(juan).getByRole('button', { name: /Minutos por consulta/ }));
     const dialogo = screen.getByRole('dialog', { name: 'Duración de cada consulta' });
     await user.click(within(dialogo).getByRole('button', { name: '30 min' }));
     await user.click(within(dialogo).getByRole('button', { name: 'Aplicar' }));
     expect(within(juan).getByRole('button', { name: /Minutos por consulta: 30 min/ })).toBeInTheDocument();
+    expect(within(within(juan).getByRole('button', { name: /Minutos por consulta/ })).getByTitle('Ajustado para esta agenda')).toBeInTheDocument();
+    expect(within(within(juan).getByRole('button', { name: 'Personalizar fechas y horas' })).queryByTitle('Ajustado para esta agenda')).not.toBeInTheDocument();
 
     await user.click(within(form).getByRole('button', { name: 'Quitar Claudia Yejas' }));
-    await user.type(within(form).getByRole('combobox', { name: 'Agregar médicos' }), 'R222');
+    await user.type(within(form).getByRole('combobox', { name: 'Buscar médicos' }), 'R222');
     await user.click(within(await screen.findByRole('listbox', { name: 'Médicos de la sede' })).getByRole('option', { name: /Claudia/ }));
     // Removing a doctor drops their adjustments; added again, they start clean.
     await user.click(within(claudiaDe(form)).getByRole('button', { name: 'Excluir vie 8 ene' }));
@@ -147,10 +188,13 @@ describe('agenda builder (citas T12, S10-S12)', () => {
 
     await user.click(within(juan).getByRole('button', { name: 'Personalizar fechas y horas' }));
     const dialogo = screen.getByRole('dialog', { name: 'Personalizar fechas y horas' });
+    expect(within(dialogo).getByText(/“Horario laboral de sede” no se modifica/)).toBeInTheDocument();
+    expect(within(dialogo).getByText('0 fechas modificadas')).toBeInTheDocument();
     await user.click(within(dialogo).getByRole('button', { name: 'vie 8 ene' }));
     const fin = within(dialogo).getByLabelText('Hasta (bloque 1)');
     await user.clear(fin);
     await user.type(fin, '10:00');
+    expect(within(dialogo).getByText('1 fecha modificada')).toBeInTheDocument();
     await user.clear(within(dialogo).getByLabelText('Minutos por consulta'));
     await user.type(within(dialogo).getByLabelText('Minutos por consulta'), '22');
     await user.click(within(dialogo).getByRole('button', { name: 'Aplicar a esta agenda' }));
@@ -162,6 +206,7 @@ describe('agenda builder (citas T12, S10-S12)', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(within(juan).getByText('07:00–10:00')).toBeInTheDocument();
     expect(within(juan).getByText('Personalizado')).toBeInTheDocument();
+    expect(within(within(juan).getByRole('button', { name: 'Personalizar fechas y horas' })).getByTitle('Ajustado para esta agenda')).toBeInTheDocument();
 
     await user.click(within(form).getByRole('button', { name: 'Calcular agenda' }));
     await vi.waitFor(() => expect(cuerpo(calls, 'POST /agendas/calcular')).toBeDefined());
@@ -188,6 +233,25 @@ describe('agenda builder (citas T12, S10-S12)', () => {
     expect(cuerpo(calls, 'POST /agendas/calcular')).toMatchObject({ duracionMinutos: 25, modalidad: 'teleconsulta' });
   });
 
+  it('only builds agendas: created agendas and blocks live elsewhere', async () => {
+    abrir();
+    await screen.findByRole('form', { name: 'Crear agenda' });
+    expect(screen.queryByRole('heading', { name: 'Agendas creadas' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Bloqueos' })).not.toBeInTheDocument();
+  });
+
+  it('adds every doctor of the sede at once, keeping the ones already chosen', async () => {
+    const calls = abrir({ 'POST /agendas/calcular': { status: 200, body: RESULTADO } });
+    const user = userEvent.setup();
+    const form = await preparar(user, ['Claudia']);
+    await user.click(within(form).getByRole('button', { name: 'Agregar todos los médicos' }));
+    expect(within(form).getByRole('region', { name: 'Juan Álvarez' })).toBeInTheDocument();
+    expect(within(form).getByRole('button', { name: 'Agregar todos los médicos' })).toBeDisabled();
+    await user.click(within(form).getByRole('button', { name: 'Calcular agenda' }));
+    await vi.waitFor(() => expect(cuerpo(calls, 'POST /agendas/calcular')).toBeDefined());
+    expect((cuerpo(calls, 'POST /agendas/calcular').medicos as { profesionalId: string }[]).map((m) => m.profesionalId)).toEqual([PR2, PR1]);
+  });
+
   it('asks for a doctor before calculating', async () => {
     const calls = abrir();
     const user = userEvent.setup();
@@ -208,14 +272,41 @@ describe('agenda builder (citas T12, S10-S12)', () => {
     await user.click(within(form).getByRole('button', { name: 'Calcular agenda' }));
 
     const resultado = await screen.findByRole('region', { name: 'Resultado del cálculo' });
-    expect(within(resultado).getByText('15 cupos')).toBeInTheDocument();
-    expect(within(resultado).getByText(/vie 8 ene: 15/)).toBeInTheDocument();
+    expect(within(resultado).getByText('15 cupos', { selector: 'p' })).toBeInTheDocument();
+    const medico = within(resultado).getByText('Juan Álvarez').closest('details');
+    expect(medico).not.toBeNull();
+    expect(medico).not.toHaveAttribute('open');
+    await user.click(within(medico!).getByText('Juan Álvarez'));
+    expect(medico).toHaveAttribute('open');
+    expect(within(medico!).getByText('vie 8 ene')).toBeInTheDocument();
+    expect(within(medico!).getByText('15 cupos')).toBeInTheDocument();
+    await user.click(within(medico!).getByText('vie 8 ene'));
+    expect(within(medico!).getByText('07:00–07:20')).toBeInTheDocument();
+    expect(within(medico!).getByText('11:40–12:00')).toBeInTheDocument();
+    const calculosPrevios = calls.filter((c) => c.key === 'POST /agendas/calcular').length;
     await user.click(within(resultado).getByRole('button', { name: 'Crear agenda' }));
+    expect(calls.filter((c) => c.key === 'POST /agendas/calcular')).toHaveLength(calculosPrevios);
     expect(await screen.findByText(/Se crearon 15 cupos/)).toBeInTheDocument();
     expect(cuerpo(calls, 'POST /agendas/generar')).toEqual(cuerpo(calls, 'POST /agendas/calcular'));
+    expect(within(form).queryByRole('region', { name: 'Juan Álvarez' })).not.toBeInTheDocument();
+    expect(within(form).getByText('0 médicos')).toBeInTheDocument();
 
     await user.click(within(form).getByRole('button', { name: 'Teleconsulta' }));
     expect(screen.queryByRole('region', { name: 'Resultado del cálculo' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the result usable when the API does not include slot hours yet', async () => {
+    abrir({ 'POST /agendas/calcular': { status: 200, body: {
+      ...RESULTADO,
+      detalle: RESULTADO.detalle.map((d) => ({ ...d, porFecha: d.porFecha.map(({ horas: _horas, ...fecha }) => fecha) })),
+    } } });
+    const user = userEvent.setup();
+    const form = await preparar(user);
+    await user.click(within(form).getByRole('button', { name: 'Calcular agenda' }));
+    const resultado = await screen.findByRole('region', { name: 'Resultado del cálculo' });
+    await user.click(within(resultado).getByText('Juan Álvarez'));
+    await user.click(within(resultado).getByText('vie 8 ene'));
+    expect(within(resultado).getByText('Detalle de horarios no disponible.')).toBeInTheDocument();
   });
 });
 

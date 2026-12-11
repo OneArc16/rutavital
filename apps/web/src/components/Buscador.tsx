@@ -15,6 +15,8 @@ export function Buscador<T>({
   onElegir,
   required,
   error,
+  placeholder,
+  icono,
 }: {
   label: string;
   nombreLista: string;
@@ -27,6 +29,9 @@ export function Buscador<T>({
   onElegir: (o: T) => void;
   required?: boolean;
   error?: string;
+  placeholder?: string;
+  /** Decorative icon inside the field, on the left. */
+  icono?: ReactNode;
 }) {
   const id = useId();
   const [abierto, setAbierto] = useState(false);
@@ -57,8 +62,11 @@ export function Buscador<T>({
       <label htmlFor={id} className="text-sm font-medium text-texto">
         {label}
       </label>
+      <div className="relative">
+      {icono && <span aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-texto-suave">{icono}</span>}
       <input
         id={id}
+        placeholder={placeholder}
         role="combobox"
         required={required}
         aria-expanded={visible}
@@ -76,8 +84,9 @@ export function Buscador<T>({
         }}
         onKeyDown={teclado}
         onBlur={() => setAbierto(false)}
-        className={`min-h-10 rounded-control border bg-superficie px-3 text-base text-texto ${error ? 'border-peligro' : 'border-borde'}`}
+        className={`min-h-10 w-full rounded-control border bg-superficie px-3 text-base text-texto placeholder:text-texto-suave ${icono ? 'pl-9' : ''} ${error ? 'border-peligro' : 'border-borde'}`}
       />
+      </div>
       {visible && (
         <ul
           id={`${id}-lista`}
