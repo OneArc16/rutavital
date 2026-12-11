@@ -11,6 +11,10 @@ Objective: admissions staff assign appointments to patients in slots ("cupos") g
 - S5 (arrival): "Registrar llegada" on an assigned appointment of today creates the admission (registrada) linked to it and marks it cumplida; the activation form starts with the appointment's professional, date and attention type.
 - S6 (screens): schedule configuration per professional; assign an appointment (patient by document → professional → day → free slots → confirm); appointments of a day per professional with arrive / cancel / no-show actions; a patient's upcoming appointments on the patient card.
 
+- S7 (redesign, supersedes S2/S3 for schedules and slots): "Para la creacion del horarios se manejara como horarios de sede como este proyecto que hice, selecciono la sede que exista o crearle un horario para un medico si tiene un horario diferente, y en los dias coloco el horario" (screenshots: "Horario laboral" with Sede, Alcance "Toda la sede" / "Un médico", Nombre, "Este horario queda activo hasta que se edite o desactive. Las fechas se seleccionan al crear la agenda.", Bloques de atención per weekday with "+ Bloque"; "Horarios configurados" cards "Sede" / "Particular" with edit and deactivate). A work schedule ("horario laboral") belongs to a sede and is either sede-wide (every professional without a particular one) or particular to one professional in that sede; it has a name and several time blocks per weekday; active until edited or deactivated (no validity dates). At most one active sede-wide schedule per sede and one active particular schedule per professional and sede. Assumption: time zone fixed to America/Bogota (no field).
+- S8 (agenda generation): user chose "Paso «Generar agenda»": choose a date range, professionals of the sede and the slot length; slots are created and stored from each professional's particular schedule (or the sede's), skipping blocks and slots that already exist; generations are listed. Editing a schedule does not change agendas already generated. Assumptions: holidays are not skipped automatically (block them); slot length 5-120 min; at most 92 days per generation.
+- S9 (slots and appointments on stored slots): slot lists and assignment use the stored slots (active, future, not taken); a block disables the free slots in its range; the no-overlap guarantees stay.
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
@@ -21,6 +25,10 @@ Objective: admissions staff assign appointments to patients in slots ("cupos") g
 | T4 | S4, S5 | inline | done | see L5 |
 | T5 | S6 | inline | done | see L6 |
 | T6 | S6 | inline | done | see L7 |
+| T7 | S7, S8, S9 | inline | pending | |
+| T8 | S7 | inline | pending | |
+| T9 | S8, S9 | inline | pending | |
+| T10 | S7, S8 | inline | pending | |
 
 - T1: permissions, schema and migration (horario_profesional, bloqueo_agenda, cita with RLS, partial unique index, state trigger).
 - T2: API schedules and blocks.
@@ -28,6 +36,10 @@ Objective: admissions staff assign appointments to patients in slots ("cupos") g
 - T4: API appointments (assign, list, cancel, no-show, arrival → admission).
 - T5: web schedule configuration.
 - T6: web assign appointments and day list, patient card section, activation defaults.
+- T7: schema: horario_laboral + horario_bloque, agenda_generacion, cupo (no overlap per professional), cita.cupo_id; drop horario_profesional (unmerged feature; dev data only).
+- T8: API work schedules (create, edit, deactivate, list; scope sede or professional).
+- T9: API agenda generation, slot list from stored slots, blocks disable free slots, appointments on stored slots.
+- T10: web "Horario laboral" (form with scope and blocks per weekday; configured cards) and "Generar agenda".
 
 Risk: item 4 (concurrency: double booking) and item 2 (new permissions) → independent verifier at the end.
 
@@ -42,3 +54,4 @@ Risk: item 4 (concurrency: double booking) and item 2 (new permissions) → inde
 - L7 (2026-12-10): T6. Web module "Citas" (cita.gestionar): "Asignar cita" (patient by document, prefilled from ?tipoDoc&numDoc; professional; day ≥ today; slot grid in Bogotá time with taken slots disabled; optional attention type and note; "Elija un cupo libre." before posting) and "Citas del día" (time, patient, professional, state; Registrar llegada → opens the admission; No asistió once started; cancel with reason). Patient card "Próximas citas" with "Asignar cita" link. Admission activation starts with the appointment's professional, date and type (`admision.cita`). `lib/formato.horaBogota`. RED 5 then GREEN; web 75/75, build and lint clean. All tasks done; next: independent verifier (Risk items 4 and 2).
 - L8 (2026-12-10): independent verifier: S1-S3, S5, S6, permissions and import revert PASS; blocker B1 (S4): after deactivating a 20-min schedule and recreating it with 30-min slots, the same professional got two active overlapping appointments (08:20–08:40 and 08:00–08:30); cause: unique index and slot occupancy compared start times only. Fix (one correction batch): migration `citas_sin_solape` (btree_gist; EXCLUDE (profesional_id =, tstzrange(inicio, fin) &&) WHERE active) → 409 "Ese cupo ya está asignado."; `generarCupos` marks a slot taken when it overlaps any active appointment; slot query reads appointments overlapping the range. RED 2 unit + 2 e2e then GREEN; unit 60/60, e2e 268/268. Advisories not fixed: A1 DB accepts appointments outside schedules or for another sede's professional when the service is bypassed; A2 slot lists cannot see the same professional's bookings in another sede (DB still rejects them); A3 cancelled appointments' note/reason/type still editable by the API role; A4 cancel reason error in English from the API; A5 schedule/block lists not filtered by sede and blocks apply to every sede; A6 day list has no professional filter in the UI; A7 4 new lint warnings in test/citas.e2e-spec.ts.
 - L9 (2026-12-10): recheck limited to B1 at da58224: FIXED (API reproduction now 409 with overlapping slots libre=false; direct overlapping insert rejected 23P01 cita_profesional_sin_solape; concurrent overlapping inserts with different starts → one success; adjacent appointments that only touch are allowed). e2e 268/268. Module done; advisories A1-A7 remain open (L8). Also c754f7d: patient card uses wide-screen side space; 4 test doctors with Mon-Fri schedules created in the dev DB (not in the repo).
+- L10 (2026-12-10): user redesign of schedules (S7, verbatim above) with screenshots of their other project; question asked: how slots come from the schedule → answer "Paso «Generar agenda» (Recomendado)" (S8). Defaults chosen and marked as assumptions in S7-S8. Replaces T2/T3/T5 behavior; T7-T10 added.
