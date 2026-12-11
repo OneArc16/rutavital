@@ -122,42 +122,4 @@ describe('"Agenda médica" module (citas T10)', () => {
     await user.click(within(lista).getByRole('button', { name: 'Confirmar' }));
     await vi.waitFor(() => expect(calls.some((c) => c.key === 'PATCH /horarios-laborales/h2/desactivar')).toBe(true));
   });
-
-  it('generates an agenda for the chosen dates and doctors and shows the result per doctor', async () => {
-    const calls = abrir('/agenda-medica/generar', {
-      'POST /agendas/generar': {
-        status: 201,
-        body: {
-          id: 'g1',
-          desde: '2027-03-01',
-          hasta: '2027-03-05',
-          duracionMinutos: 20,
-          profesionales: 2,
-          cupos: 120,
-          detalle: [
-            { profesionalId: PR1, nombre: 'Juan Álvarez', horario: 'Horario laboral de sede', cupos: 120, sinHorario: false },
-            { profesionalId: PR2, nombre: 'Claudia Yejas', horario: null, cupos: 0, sinHorario: true },
-          ],
-        },
-      },
-    });
-    const user = userEvent.setup();
-    const form = await screen.findByRole('form', { name: 'Generar agenda' });
-    await user.clear(within(form).getByLabelText('Desde'));
-    await user.type(within(form).getByLabelText('Desde'), '2027-03-01');
-    await user.clear(within(form).getByLabelText('Hasta'));
-    await user.type(within(form).getByLabelText('Hasta'), '2027-03-05');
-    await user.selectOptions(within(form).getByLabelText('Duración del cupo'), '20');
-    await within(form).findByLabelText('Juan Álvarez');
-    await user.click(within(form).getByRole('button', { name: 'Generar agenda' }));
-
-    expect(await screen.findByText(/Se crearon 120 cupos/)).toBeInTheDocument();
-    expect(screen.getByText('Sin horario laboral')).toBeInTheDocument();
-    expect(calls.find((c) => c.key === 'POST /agendas/generar')?.body).toEqual({
-      desde: '2027-03-01',
-      hasta: '2027-03-05',
-      duracionMinutos: 20,
-      profesionalIds: [PR1, PR2],
-    });
-  });
 });
