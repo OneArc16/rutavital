@@ -163,11 +163,6 @@ function FichaPaciente({
           </div>
         )}
       </header>
-      {registrar.error && (
-        <div className="px-4 pt-3">
-          <Alert tono="error">{registrar.error.message}</Alert>
-        </div>
-      )}
       {/* Wide screens: the data on the left, companions and appointments in a side column (less scrolling). */}
       <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
       <div className="grid content-start gap-3 p-4 sm:p-5 lg:grid-cols-3 lg:gap-4">

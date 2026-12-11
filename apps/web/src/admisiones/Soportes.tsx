@@ -119,11 +119,6 @@ export function Soportes({ admisionId, puedeSubir }: { admisionId: string; puede
           ))}
         </ul>
       )}
-      {descargar.error && (
-        <div className="px-4 pb-4 sm:px-5">
-          <Alert tono="error">{descargar.error.message}</Alert>
-        </div>
-      )}
 
       {puedeSubir && (
         <form onSubmit={enviar} noValidate className="flex flex-wrap items-end gap-4 border-t border-borde bg-fondo px-4 py-4 sm:px-5">
@@ -161,11 +156,6 @@ export function Soportes({ admisionId, puedeSubir }: { admisionId: string; puede
             <Upload aria-hidden className="size-4" /> Subir soporte
           </Button>
         </form>
-      )}
-      {subir.error && (
-        <div className="px-4 pb-4 sm:px-5">
-          <Alert tono="error">{subir.error.message}</Alert>
-        </div>
       )}
     </section>
   );

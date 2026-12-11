@@ -164,7 +164,6 @@ function FormularioPaciente({ paciente, tipoDoc, numDoc }: { paciente?: Paciente
   const [inicial] = useState(() => valoresDe(paciente, tipoDoc, numDoc));
   const [v, setV] = useState(inicial);
   const [errs, setErrs] = useState<Errores>({});
-  const [fallo, setFallo] = useState<string>();
   const [guardando, setGuardando] = useState(false);
   const formulario = useRef<HTMLFormElement>(null);
   const idAutorizacion = useId();
@@ -212,11 +211,10 @@ function FormularioPaciente({ paciente, tipoDoc, numDoc }: { paciente?: Paciente
 
   async function guardar(e: FormEvent) {
     e.preventDefault();
-    setFallo(undefined);
     const c = cuerpo();
     if (!c.ok) {
       setErrs(c.errores);
-      if (Object.keys(c.errores).length === 0) setFallo('No hay cambios para guardar.');
+      if (Object.keys(c.errores).length === 0) notificar.info('No hay cambios para guardar.');
       return;
     }
     setErrs({});
@@ -229,7 +227,7 @@ function FormularioPaciente({ paciente, tipoDoc, numDoc }: { paciente?: Paciente
       notificar.exito(editar ? 'Datos del paciente actualizados' : 'Paciente registrado', nombreCompleto(guardado));
       navigate(`/pacientes?${documentoQuery(guardado.tipoDoc, guardado.numDoc)}`);
     } catch (error) {
-      setFallo(error instanceof Error ? error.message : 'No se pudo guardar.');
+      notificar.error(error instanceof Error ? error.message : 'No se pudo guardar.');
       setGuardando(false);
     }
   }
@@ -360,7 +358,6 @@ function FormularioPaciente({ paciente, tipoDoc, numDoc }: { paciente?: Paciente
 
         <div className="space-y-3 rounded-2xl border border-borde bg-superficie p-4 shadow-sm sm:p-5">
           {tieneErrores && <Alert tono="error">Revise los campos marcados antes de guardar.</Alert>}
-          {fallo && <Alert tono="error">{fallo}</Alert>}
           <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
             <Button type="submit" cargando={guardando}>
               {editar ? 'Guardar cambios' : 'Guardar paciente'}

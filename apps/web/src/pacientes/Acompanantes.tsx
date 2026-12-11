@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { acompananteSchema } from '@rutavital/shared';
 import { UserPlus } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
-import { Alert, Button, Field } from '../components/ui';
+import { Button, Field } from '../components/ui';
 import { api } from '../lib/api';
 import { clavePaciente, type Paciente } from './paciente';
 import { notificar } from '../lib/notificar';
@@ -132,11 +132,6 @@ export function Acompanantes({ paciente: p, puedeEditar }: { paciente: Paciente;
             </Button>
           </div>
         </form>
-      )}
-      {(agregar.error ?? desactivar.error) && (
-        <div className="mt-3">
-          <Alert tono="error">{(agregar.error ?? desactivar.error)!.message}</Alert>
-        </div>
       )}
     </section>
   );

@@ -230,6 +230,7 @@ describe('patients (T9)', () => {
     await user.click(screen.getByLabelText(/autoriza el tratamiento de sus datos/i));
     await user.click(screen.getByRole('button', { name: /guardar paciente/i }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Ya existe un paciente con ese documento.');
+    const aviso = await screen.findByText('Ya existe un paciente con ese documento.');
+    expect(aviso.closest('[data-sonner-toast]')).toHaveAttribute('data-type', 'error');
   });
 });

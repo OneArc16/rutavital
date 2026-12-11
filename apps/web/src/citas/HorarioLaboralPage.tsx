@@ -263,7 +263,6 @@ function FormularioHorario({
           })}
         </div>
 
-        {guardar.error && <Alert tono="error">{guardar.error.message}</Alert>}
         <div className="flex flex-wrap gap-3">
           <Button type="submit" cargando={guardar.isPending}>
             {editando ? 'Guardar cambios' : 'Guardar horario'}
@@ -364,7 +363,6 @@ function HorariosConfigurados({
             </dl>
           </article>
         ))}
-        {desactivar.error && <Alert tono="error">{desactivar.error.message}</Alert>}
       </div>
     </Tarjeta>
   );

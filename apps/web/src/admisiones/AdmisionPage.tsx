@@ -188,7 +188,6 @@ function ActivarAdmision({ admision: a }: { admision: Admision }) {
       </div>
 
       <div className="space-y-3 border-t border-borde px-4 py-4 sm:px-5">
-        {activar.error && <Alert tono="error">{activar.error.message}</Alert>}
         <div className="flex sm:justify-end">
           <Button type="submit" className="w-full sm:w-auto" cargando={activar.isPending}>
             Activar
@@ -247,7 +246,6 @@ function Acciones({ admision: a }: { admision: Admision }) {
   const [errorMotivo, setErrorMotivo] = useState<string>();
   const anular = useAccionAdmision(a.id, 'anular');
   const noAsistio = useAccionAdmision(a.id, 'no-asistio');
-  const fallo = anular.error ?? noAsistio.error;
 
   function confirmarAnulacion(e: FormEvent) {
     e.preventDefault();
@@ -296,7 +294,6 @@ function Acciones({ admision: a }: { admision: Admision }) {
           </Button>
         </div>
       )}
-      {fallo && <Alert tono="error">{fallo.message}</Alert>}
     </div>
   );
 }

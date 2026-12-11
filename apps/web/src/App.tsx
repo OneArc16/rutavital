@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { LoaderCircle } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
@@ -18,6 +18,7 @@ import { PacienteFormPage } from './pacientes/PacienteFormPage';
 import { PacientesPage } from './pacientes/PacientesPage';
 import { usePermisos } from './app/modulos';
 import { ApiError } from './lib/api';
+import { notificar } from './lib/notificar';
 import { useAuth } from './auth/auth';
 import { AuthProvider } from './auth/AuthContext';
 import {
@@ -176,6 +177,10 @@ function ConPermiso({ permiso, children }: { permiso: string; children: ReactNod
 
 function nuevoQueryClient() {
   return new QueryClient({
+    // Every action that fails (save, collect, assign…) is told with an error notification.
+    mutationCache: new MutationCache({
+      onError: (error) => notificar.error(error instanceof ApiError || error.message ? error.message : 'No se pudo completar la acción.'),
+    }),
     defaultOptions: {
       queries: {
         staleTime: 30_000,

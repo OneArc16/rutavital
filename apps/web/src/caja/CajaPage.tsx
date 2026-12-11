@@ -225,7 +225,6 @@ function FilaPorCobrar({ item: p, cerrada }: { item: PorCobrar; cerrada: boolean
         </form>
       )}
       {cerrada && !p.cobroPendiente && <p className="text-sm text-texto-suave">La caja de hoy está cerrada.</p>}
-      {(cobrar.error ?? exonerar.error) && <Alert tono="error">{(cobrar.error ?? exonerar.error)!.message}</Alert>}
     </li>
   );
 }
@@ -313,7 +312,6 @@ function ResumenDia({ resumen: r }: { resumen: Resumen }) {
           </Button>
         </form>
       )}
-      {cerrar.error && <Alert tono="error">{cerrar.error.message}</Alert>}
     </div>
   );
 }
@@ -384,7 +382,6 @@ function FilaRecibo({ recibo: r, cerrada }: { recibo: Recibo; cerrada: boolean }
           </div>
         </form>
       )}
-      {anular.error && <Alert tono="error">{anular.error.message}</Alert>}
     </li>
   );
 }

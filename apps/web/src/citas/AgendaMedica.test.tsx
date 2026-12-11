@@ -83,6 +83,16 @@ describe('"Agenda médica" module (citas T10)', () => {
     expect(body.bloques).toContainEqual({ diaSemana: 6, horaInicio: '07:00', horaFin: '12:00' });
   });
 
+  it('shows the API refusal as an error notification, not inside the form', async () => {
+    abrir('/agenda-medica/horario-laboral', { 'POST /horarios-laborales': { status: 409, body: { message: 'La sede ya tiene un horario laboral activo.' } } });
+    const user = userEvent.setup();
+    const form = await screen.findByRole('form', { name: 'Nuevo horario laboral' });
+    await user.click(within(form).getByRole('button', { name: 'Guardar horario' }));
+    const aviso = await screen.findByText('La sede ya tiene un horario laboral activo.');
+    expect(aviso.closest('[data-sonner-toast]')).toHaveAttribute('data-type', 'error');
+    expect(within(form).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('flags blocks of the same day that overlap', async () => {
     const calls = abrir('/agenda-medica/horario-laboral');
     const user = userEvent.setup();

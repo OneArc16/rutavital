@@ -166,7 +166,6 @@ function FormularioGenerar({ profesionales, cargando }: { profesionales?: Profes
           {errores.profesionalIds && <p className="text-sm text-peligro">{errores.profesionalIds}</p>}
         </fieldset>
 
-        {generar.error && <Alert tono="error">{generar.error.message}</Alert>}
         {generar.data && <Resultado g={generar.data} />}
         <div>
           <Button type="submit" cargando={generar.isPending}>
@@ -304,7 +303,6 @@ function Bloqueos({ profesionales }: { profesionales: Profesional[] }) {
             <Field label="Bloquear hasta" type="datetime-local" value={v.hasta} onChange={(e) => setV({ ...v, hasta: e.target.value })} error={errores.hasta} />
             <Field label="Motivo" value={v.motivo} maxLength={200} onChange={(e) => setV({ ...v, motivo: e.target.value })} error={errores.motivo} />
             <div className="flex flex-col gap-3 sm:col-span-3">
-              {(crear.error ?? quitar.error) && <Alert tono="error">{(crear.error ?? quitar.error)!.message}</Alert>}
               <div>
                 <Button type="submit" variant="contorno" cargando={crear.isPending}>
                   Bloquear

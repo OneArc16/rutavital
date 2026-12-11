@@ -220,7 +220,6 @@ function AsignarCita() {
         </div>
 
         {error && <p className="text-sm text-peligro">{error}</p>}
-        {asignar.error && <Alert tono="error">{asignar.error.message}</Alert>}
         <div>
           <Button onClick={confirmar} cargando={asignar.isPending}>
             Asignar cita
@@ -362,7 +361,6 @@ function FilaCita({ cita: c }: { cita: Cita }) {
           </div>
         </form>
       )}
-      {accion.error && <Alert tono="error">{accion.error.message}</Alert>}
     </li>
   );
 }
