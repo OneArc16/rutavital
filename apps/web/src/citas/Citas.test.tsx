@@ -26,8 +26,8 @@ const PACIENTE = {
 const PROFESIONALES = [{ id: 'pr1', profesion: 'medicina', especialidad: null, nombre: 'Juan Álvarez' }];
 /** 08:00 and 08:20 in Bogotá (UTC−5) today. */
 const CUPOS = [
-  { inicio: `${hoy}T13:00:00.000Z`, fin: `${hoy}T13:20:00.000Z`, libre: true },
-  { inicio: `${hoy}T13:20:00.000Z`, fin: `${hoy}T13:40:00.000Z`, libre: false },
+  { id: 'cu1', inicio: `${hoy}T13:00:00.000Z`, fin: `${hoy}T13:20:00.000Z`, libre: true },
+  { id: 'cu2', inicio: `${hoy}T13:20:00.000Z`, fin: `${hoy}T13:40:00.000Z`, libre: false },
 ];
 const CITA = {
   id: 'c1',
@@ -79,7 +79,7 @@ describe('appointments screen (citas T6)', () => {
     await user.click(within(asignar).getByRole('button', { name: 'Asignar cita' }));
 
     expect(await within(asignar).findByText(/Cita asignada/)).toBeInTheDocument();
-    expect(calls.find((c) => c.key === 'POST /citas')?.body).toEqual({ pacienteId: 'p1', profesionalId: 'pr1', inicio: `${hoy}T13:00:00.000Z` });
+    expect(calls.find((c) => c.key === 'POST /citas')?.body).toEqual({ pacienteId: 'p1', cupoId: 'cu1' });
   });
 
   it('asks for a slot before assigning', async () => {

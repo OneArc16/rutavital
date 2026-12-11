@@ -102,6 +102,8 @@ export const session = {
 interface RequestOptions {
   /** Send the access token and refresh on 401 (default true). */
   auth?: boolean;
+  /** Act on this sede instead of the active one (the API still checks the permission there). */
+  sede?: string;
   /** Read the response as a file instead of JSON. */
   blob?: boolean;
 }
@@ -115,7 +117,8 @@ async function request<T>(method: string, path: string, body?: unknown, options:
     const multipart = body instanceof FormData;
     if (body !== undefined && !multipart) headers.set('Content-Type', 'application/json');
     if (auth && accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
-    if (auth && sedeId) headers.set('x-sede-id', sedeId);
+    const sede = options.sede ?? sedeId;
+    if (auth && sede) headers.set('x-sede-id', sede);
     return fetch(`${BASE}${path}`, {
       method,
       headers,

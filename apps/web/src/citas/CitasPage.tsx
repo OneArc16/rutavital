@@ -64,7 +64,7 @@ function AsignarCita() {
   const [buscado, setBuscado] = useState({ tipoDoc: params.get('tipoDoc') ?? '', numDoc: params.get('numDoc') ?? '' });
   const [profesionalId, setProfesionalId] = useState('');
   const [fecha, setFecha] = useState(hoyEnBogota);
-  const [inicio, setInicio] = useState('');
+  const [cupoId, setCupoId] = useState('');
   const [tipoAtencion, setTipoAtencion] = useState('');
   const [nota, setNota] = useState('');
   const [error, setError] = useState<string>();
@@ -84,7 +84,7 @@ function AsignarCita() {
     mutationFn: (body: object) => api.post<Cita>('/citas', body),
     onSuccess: (c) => {
       setAsignada(c);
-      setInicio('');
+      setCupoId('');
       setNota('');
       void refrescar();
     },
@@ -100,12 +100,11 @@ function AsignarCita() {
     setAsignada(undefined);
     if (!paciente.data) return setError('Busque primero al paciente.');
     if (!profesionalId) return setError('Elija el profesional.');
-    if (!inicio) return setError('Elija un cupo libre.');
+    if (!cupoId) return setError('Elija un cupo libre.');
     setError(undefined);
     asignar.mutate({
       pacienteId: paciente.data.id,
-      profesionalId,
-      inicio,
+      cupoId,
       ...(tipoAtencion && { tipoAtencion }),
       ...(nota.trim() && { nota: nota.trim() }),
     });
@@ -145,7 +144,7 @@ function AsignarCita() {
             value={profesionalId}
             onChange={(e) => {
               setProfesionalId(e.target.value);
-              setInicio('');
+              setCupoId('');
             }}
           >
             <option value="">{profesionales.isPending ? 'Cargando…' : 'Seleccione…'}</option>
@@ -163,7 +162,7 @@ function AsignarCita() {
             onChange={(e) => {
               if (!e.target.value) return;
               setFecha(e.target.value);
-              setInicio('');
+              setCupoId('');
             }}
           />
         </div>
@@ -182,15 +181,15 @@ function AsignarCita() {
               <ul role="list" className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-8">
                 {cupos.data.map((c) => {
                   const hora = horaBogota(c.inicio);
-                  const elegido = inicio === c.inicio;
+                  const elegido = cupoId === c.id;
                   return (
-                    <li key={c.inicio}>
+                    <li key={c.id}>
                       <button
                         type="button"
                         disabled={!c.libre}
                         aria-pressed={c.libre ? elegido : undefined}
                         aria-label={c.libre ? hora : `${hora} ocupado`}
-                        onClick={() => setInicio(c.inicio)}
+                        onClick={() => setCupoId(c.id)}
                         className={`w-full rounded-xl border px-2 py-2 text-sm font-medium tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none ${
                           !c.libre
                             ? 'cursor-not-allowed border-borde bg-fondo text-texto-suave line-through'

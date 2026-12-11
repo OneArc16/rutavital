@@ -28,6 +28,7 @@ export interface Cita {
 }
 
 export interface Cupo {
+  id: string;
   inicio: string;
   fin: string;
   libre: boolean;

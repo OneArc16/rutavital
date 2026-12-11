@@ -8,7 +8,8 @@ import { AgendaPage } from './agenda/AgendaPage';
 import { BandejaPage } from './bandeja/BandejaPage';
 import { CajaPage } from './caja/CajaPage';
 import { CitasPage } from './citas/CitasPage';
-import { HorariosPage } from './citas/HorariosPage';
+import { GenerarAgendaPage } from './citas/GenerarAgendaPage';
+import { HorarioLaboralPage } from './citas/HorarioLaboralPage';
 import { ReciboPage } from './caja/ReciboPage';
 import { AppShell } from './app/AppShell';
 import { InicioPage } from './app/InicioPage';
@@ -140,14 +141,25 @@ function Pantalla() {
                   </ConPermiso>
                 }
               />
-              <Route
-                path="horarios"
-                element={
-                  <ConPermiso permiso="agenda.configurar">
-                    <HorariosPage />
-                  </ConPermiso>
-                }
-              />
+              <Route path="agenda-medica">
+                <Route index element={<Navigate to="horario-laboral" replace />} />
+                <Route
+                  path="horario-laboral"
+                  element={
+                    <ConPermiso permiso="agenda.configurar">
+                      <HorarioLaboralPage />
+                    </ConPermiso>
+                  }
+                />
+                <Route
+                  path="generar"
+                  element={
+                    <ConPermiso permiso="agenda.configurar">
+                      <GenerarAgendaPage />
+                    </ConPermiso>
+                  }
+                />
+              </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

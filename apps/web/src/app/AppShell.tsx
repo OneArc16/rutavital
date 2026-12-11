@@ -1,9 +1,9 @@
 import { Building2, HeartPulse, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet, useLocation } from 'react-router';
 import { useAuth, type SedeAcceso, type Usuario } from '../auth/auth';
 import { AvisoInactividad } from '../auth/AvisoInactividad';
-import { useModulos } from './modulos';
+import { useModulos, type Modulo } from './modulos';
 
 const FIJADO_KEY = 'rv.menu.fijado';
 /** Small delay so the menu does not open when the cursor only crosses it. */
@@ -59,6 +59,34 @@ export function AppShell({ usuario, sede, sedes }: { usuario: Usuario; sede: Sed
 
   /** Fades labels in only when there is room for them. */
   const etiqueta = `whitespace-nowrap transition-opacity duration-200 ${abierto ? 'opacity-100 delay-100' : 'pointer-events-none opacity-0'}`;
+  const location = useLocation();
+
+  /** A module link: icon, fading label and the active marker. */
+  const enlace = ({ ruta, etiqueta: nombre, icono: Icono }: Modulo) => (
+    <NavLink
+      to={ruta}
+      end={ruta === '/'}
+      title={abierto ? undefined : nombre}
+      aria-label={nombre}
+      className={({ isActive }) =>
+        `group relative flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none ${
+          isActive ? 'bg-primario-tenue font-semibold text-primario' : 'text-texto-suave hover:bg-fondo hover:text-texto'
+        }`
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <span
+            aria-hidden
+            className={`absolute top-2 bottom-2 left-0 w-1 rounded-full bg-primario transition-opacity ${isActive ? 'opacity-100' : 'opacity-0'}`}
+          />
+          <Icono aria-hidden className="size-5 shrink-0 transition-transform duration-200 group-hover:scale-110" />
+          <span className={etiqueta}>{nombre}</span>
+        </>
+      )}
+    </NavLink>
+  );
+
 
   return (
     <div className="flex min-h-dvh bg-fondo">
@@ -114,31 +142,24 @@ export function AppShell({ usuario, sede, sedes }: { usuario: Usuario; sede: Sed
 
         <p className={`px-6 pt-4 pb-2 text-xs font-medium tracking-wide text-texto-suave uppercase ${etiqueta}`}>Menú</p>
         <nav aria-label="Módulos" className="flex flex-1 flex-col gap-1 overflow-y-auto px-3">
-          {modulos.map(({ ruta, etiqueta: nombre, icono: Icono }) => (
-            <NavLink
-              key={ruta}
-              to={ruta}
-              end={ruta === '/'}
-              title={abierto ? undefined : nombre}
-              aria-label={nombre}
-              className={({ isActive }) =>
-                `group relative flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-primario focus-visible:outline-none ${
-                  isActive ? 'bg-primario-tenue font-semibold text-primario' : 'text-texto-suave hover:bg-fondo hover:text-texto'
-                }`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <span
-                    aria-hidden
-                    className={`absolute top-2 bottom-2 left-0 w-1 rounded-full bg-primario transition-opacity ${isActive ? 'opacity-100' : 'opacity-0'}`}
-                  />
-                  <Icono aria-hidden className="size-5 shrink-0 transition-transform duration-200 group-hover:scale-110" />
-                  <span className={etiqueta}>{nombre}</span>
-                </>
-              )}
-            </NavLink>
-          ))}
+          {modulos.map((m) => {
+            const abiertoModulo = Boolean(m.hijos?.length) && location.pathname.startsWith(m.ruta);
+            return (
+              <div key={m.ruta} className="flex flex-col gap-1">
+                {enlace(m)}
+                {abiertoModulo && (
+                  <>
+                    <p className={`px-3 pt-3 pb-1 text-xs font-medium tracking-wide text-texto-suave uppercase ${etiqueta}`}>{m.etiqueta}</p>
+                    <ul aria-label={m.etiqueta} className="flex flex-col gap-1">
+                      {m.hijos!.map((h) => (
+                        <li key={h.ruta}>{enlace(h)}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </div>
+            );
+          })}
         </nav>
 
         <div className="flex shrink-0 flex-col gap-1 border-t border-borde p-3">
