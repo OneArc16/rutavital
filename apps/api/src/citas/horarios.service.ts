@@ -183,9 +183,33 @@ export class HorariosService {
             porFecha,
           });
         }
+        const fechasPorInicio = new Map(
+          planes.flatMap(({ medico, intervalos }) => intervalos.map((i) => [`${medico.profesionalId}:${i.inicio.toISOString()}`, i.fecha] as const)),
+        );
+        const cuposCreados = await tx.cupo.findMany({
+          where: { generacionId: generacion.id },
+          select: { profesionalId: true, inicio: true, fin: true },
+          orderBy: { inicio: 'asc' },
+        });
+        const horasPorFecha = new Map<string, { inicio: string; fin: string }[]>();
+        for (const cupo of cuposCreados) {
+          const inicio = cupo.inicio.toISOString();
+          const fecha = fechasPorInicio.get(`${cupo.profesionalId}:${inicio}`);
+          if (!fecha) throw new Error('No se encontró la fecha de un cupo generado.');
+          const clave = `${cupo.profesionalId}:${fecha}`;
+          const horas = horasPorFecha.get(clave) ?? [];
+          horas.push({ inicio, fin: cupo.fin.toISOString() });
+          horasPorFecha.set(clave, horas);
+        }
         const total = detalle.reduce((n, d) => n + d.cupos, 0);
         const final = await tx.agendaGeneracion.update({ where: { id: generacion.id }, data: { cupos: total } });
-        const resultado = { ...this.vistaGeneracion(final), detalle };
+        const resultado = {
+          ...this.vistaGeneracion(final),
+          detalle: detalle.map((d) => ({
+            ...d,
+            porFecha: d.porFecha.map((f) => ({ ...f, horas: horasPorFecha.get(`${d.profesionalId}:${f.fecha}`) ?? [] })),
+          })),
+        };
         if (simular) throw new Simulacion(resultado);
         return resultado;
       });
